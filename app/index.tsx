@@ -336,6 +336,43 @@ export default function Index() {
               </View>
               <Ionicons name="chevron-forward" size={20} color="#68758a" />
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka status baterai perangkat"
+              onPress={() => router.push("./battery")}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                marginBottom: 18,
+                padding: 15,
+                borderRadius: 16,
+                backgroundColor: "white",
+                borderWidth: 1,
+                borderColor: pressed ? "#2f80ed" : "#e5eaf2",
+              })}
+            >
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 14,
+                  backgroundColor: "#e8f4ff",
+                }}
+              >
+                <Ionicons name="battery-half-outline" size={22} color="#2f80ed" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={{ color: "#142443", fontWeight: "700" }}>
+                  Status Baterai
+                </Text>
+                <Text style={{ marginTop: 3, color: "#68758a", fontSize: 13 }}>
+                  Lihat daya dan status pengisian
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#68758a" />
+            </Pressable>
             <View
               style={{
                 marginBottom: 18,
