@@ -1,3 +1,5 @@
+//SAHRIEL CAHYA ALFAREZI
+//202410370110153
 import { useEffect, useState } from "react";
 import {
   AppState,
@@ -252,26 +254,88 @@ export default function Index() {
                   Temukan teman dan aktivitas baru di sekitarmu.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Buka akun Activin"
-                onPress={() => router.push("./auth")}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Buka catatan"
+                  onPress={() => router.push("/notes")}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 7,
+                    paddingHorizontal: 13,
+                    paddingVertical: 11,
+                    borderRadius: 14,
+                    backgroundColor: "white",
+                    borderWidth: 1,
+                    borderColor: "#e5eaf2",
+                  }}
+                >
+                  <Ionicons name="create-outline" size={18} color="#2f80ed" />
+                  <Text style={{ color: "#2f80ed", fontWeight: "700" }}>Catatan</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Buka akun Activin"
+                  onPress={() => router.push("./auth")}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 7,
+                    paddingHorizontal: 13,
+                    paddingVertical: 11,
+                    borderRadius: 14,
+                    backgroundColor: "white",
+                    borderWidth: 1,
+                    borderColor: "#e5eaf2",
+                  }}
+                >
+                  <Ionicons name="person-outline" size={18} color="#2f80ed" />
+                  <Text style={{ color: "#2f80ed", fontWeight: "700" }}>Akun</Text>
+                </Pressable>
+              </View>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka fitur uji getaran perangkat"
+              onPress={() => router.push("/haptics")}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                marginBottom: 18,
+                padding: 15,
+                borderRadius: 16,
+                backgroundColor: "white",
+                borderWidth: 1,
+                borderColor: pressed ? "#2f80ed" : "#e5eaf2",
+              })}
+            >
+              <View
                 style={{
-                  flexDirection: "row",
+                  width: 42,
+                  height: 42,
                   alignItems: "center",
-                  gap: 7,
-                  paddingHorizontal: 13,
-                  paddingVertical: 11,
+                  justifyContent: "center",
                   borderRadius: 14,
-                  backgroundColor: "white",
-                  borderWidth: 1,
-                  borderColor: "#e5eaf2",
+                  backgroundColor: "#e8f4ff",
                 }}
               >
-                <Ionicons name="person-outline" size={18} color="#2f80ed" />
-                <Text style={{ color: "#2f80ed", fontWeight: "700" }}>Akun</Text>
-              </Pressable>
-            </View>
+                <Ionicons
+                  name="phone-portrait-outline"
+                  size={22}
+                  color="#2f80ed"
+                />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={{ color: "#142443", fontWeight: "700" }}>
+                  Uji Getaran Perangkat
+                </Text>
+                <Text style={{ marginTop: 3, color: "#68758a", fontSize: 13 }}>
+                  Coba haptic feedback
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#68758a" />
+            </Pressable>
             <View
               style={{
                 marginBottom: 18,

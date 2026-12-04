@@ -20,6 +20,8 @@ function RootStack() {
     >
       <Stack.Screen name="index" options={{ title: "Aktivitas" }} />
       <Stack.Screen name="auth" options={{ title: "Akun" }} />
+      <Stack.Screen name="notes" options={{ title: "Catatan" }} />
+      <Stack.Screen name="haptics" options={{ title: "Uji Getaran" }} />
       <Stack.Screen
         name="activity/[id]"
         options={{ title: "Detail Aktivitas" }}
