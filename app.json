@@ -41,7 +41,31 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-asset"
+      "expo-asset",
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Activin menggunakan lokasi saat dipakai untuk menandai tempat acara dan menghitung jarak."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pilih foto untuk digunakan sebagai cover aktivitas.",
+          "cameraPermission": "Ambil foto untuk digunakan sebagai cover aktivitas.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Pilih kontak untuk mengundang teman ke aktivitas."
+        }
+      ],
+      "expo-notifications",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
