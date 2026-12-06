@@ -1,5 +1,6 @@
 import { Activity } from "../types/activity";
 import { getSupabaseClient, isSupabaseConfigured } from "../lib/supabase";
+import { File } from "expo-file-system";
 
 const ACTIVITIES_API_URL = "https://dummyjson.com/todos?limit=8";
 const categoryOptions = ["Movie", "Sport", "Game", "Workshop"];
@@ -76,6 +77,13 @@ export interface NewActivityInput {
   date: string;
   time: string;
   maxParticipants: number;
+  latitude?: number;
+  longitude?: number;
+  coverImage?: {
+    uri: string;
+    name: string;
+    mimeType: string;
+  };
 }
 
 interface CreatedTodoResponse {
@@ -93,6 +101,8 @@ interface SupabaseActivityRow {
   participants: number;
   max_participants: number;
   image_url: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 function mapSupabaseActivity(row: SupabaseActivityRow): Activity {
@@ -106,6 +116,8 @@ function mapSupabaseActivity(row: SupabaseActivityRow): Activity {
     participants: row.participants,
     maxParticipants: row.max_participants,
     imageUrl: row.image_url,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
   };
 }
 
@@ -132,7 +144,7 @@ export async function fetchActivities(): Promise<Activity[]> {
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabaseClient()
       .from("activities")
-      .select("id,title,category,location,date,time,participants,max_participants,image_url")
+      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
       .order("id", { ascending: false })
       .limit(1000);
 
@@ -178,7 +190,7 @@ export async function fetchActivityById(id: number): Promise<Activity | null> {
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabaseClient()
       .from("activities")
-      .select("id,title,category,location,date,time,participants,max_participants,image_url")
+      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
       .eq("id", id)
       .maybeSingle();
 
@@ -195,6 +207,56 @@ export async function fetchActivityById(id: number): Promise<Activity | null> {
 
 export async function createActivityOnApi(input: NewActivityInput): Promise<Activity> {
   if (isSupabaseConfigured) {
+    let imageUrl = activityImages[input.category] ?? activityImages.Workshop;
+    let uploadedImagePath: string | null = null;
+
+    if (input.coverImage) {
+      const extensionByMimeType: Record<string, string> = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      };
+      const extension = extensionByMimeType[input.coverImage.mimeType];
+      if (!extension) throw new Error("Format gambar cover tidak didukung.");
+
+      let imageData: ArrayBuffer;
+      try {
+        imageData = await new File(input.coverImage.uri).arrayBuffer();
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "URI file tidak valid.";
+        throw new Error(`Gambar cover tidak dapat dibaca dari perangkat: ${reason}`);
+      }
+      if (imageData.byteLength === 0) {
+        throw new Error("File gambar cover kosong. Pilih atau ambil gambar lagi.");
+      }
+      if (imageData.byteLength > 5 * 1024 * 1024) {
+        throw new Error("Ukuran gambar maksimal 5 MB.");
+      }
+
+      const client = getSupabaseClient();
+      const { data: authData, error: authError } = await client.auth.getUser();
+      if (authError || !authData.user) {
+        throw new Error("Masuk ke akun sebelum mengunggah gambar cover.");
+      }
+
+      uploadedImagePath = `${authData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+      const { error: uploadError } = await client.storage
+        .from("activity-covers")
+        .upload(uploadedImagePath, imageData, {
+          contentType: input.coverImage.mimeType,
+          upsert: false,
+        });
+      if (uploadError) {
+        if (/bucket.*not found|not found.*bucket/i.test(uploadError.message)) {
+          throw new Error(
+            "Bucket gambar 'activity-covers' belum tersedia pada proyek Supabase ini. Terapkan migrasi supabase/migrations/20261207120000_ensure_activity_cover_bucket.sql di proyek yang sama dengan EXPO_PUBLIC_SUPABASE_URL, lalu coba lagi.",
+          );
+        }
+        throw new Error(`Gagal mengunggah gambar cover: ${uploadError.message}`);
+      }
+      imageUrl = client.storage.from("activity-covers").getPublicUrl(uploadedImagePath).data.publicUrl;
+    }
+
     const { data, error } = await getSupabaseClient()
       .from("activities")
       .insert({
@@ -205,12 +267,29 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
         time: input.time,
         participants: 1,
         max_participants: input.maxParticipants,
-        image_url: activityImages[input.category] ?? activityImages.Workshop,
+        image_url: imageUrl,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
       })
-      .select("id,title,category,location,date,time,participants,max_participants,image_url")
+      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
       .single();
 
     if (error) {
+      if (uploadedImagePath) {
+        try {
+          await getSupabaseClient().storage.from("activity-covers").remove([uploadedImagePath]);
+        } catch {
+          // Preserve the activity insert error if cleanup also fails.
+        }
+      }
+      if (
+        (input.latitude !== undefined || input.longitude !== undefined) &&
+        /latitude|longitude/i.test(error.message)
+      ) {
+        throw new Error(
+          "Koordinat lokasi belum dapat disimpan. Terapkan migrasi Supabase 20261207090000_add_activity_coordinates.sql, lalu coba lagi.",
+        );
+      }
       throw new Error(`Gagal membuat aktivitas di Supabase: ${error.message}`);
     }
 
@@ -248,7 +327,9 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
     time: input.time,
     participants: 1,
     maxParticipants: input.maxParticipants,
-    imageUrl: await findActivityImage(created.todo, activityImages[category] ?? activityImages.Workshop),
+    imageUrl: input.coverImage?.uri ?? await findActivityImage(created.todo, activityImages[category] ?? activityImages.Workshop),
+    latitude: input.latitude ?? null,
+    longitude: input.longitude ?? null,
   };
   sessionCreatedActivities.unshift(createdActivity);
   return createdActivity;

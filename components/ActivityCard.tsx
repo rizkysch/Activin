@@ -32,26 +32,22 @@ export default function ActivityCard({
           style={styles.image}
           resizeMode="cover"
         />
+        <View style={styles.categoryPill}>
+          <Text numberOfLines={1} style={styles.category}>{activity.category}</Text>
+        </View>
       </View>
       <View style={styles.details}>
-        <View style={styles.categoryPill}>
-          <Text style={styles.category}>{activity.category}</Text>
-        </View>
-        <Text numberOfLines={2} style={styles.title}>
+        <Text numberOfLines={1} style={styles.title}>
           {activity.title}
         </Text>
         <View style={styles.metaRow}>
-          <Ionicons name="location-outline" size={15} color="#7b8799" />
+          <Ionicons name="location-outline" size={13} color="#7b8799" />
           <Text numberOfLines={1} style={styles.location}>
             {activity.location}
           </Text>
-        </View>
-        <View style={styles.participantRow}>
-          <Ionicons name="people-outline" size={15} color="#2f80ed" />
           <Text style={styles.participants}>
-            {activity.participants}/{activity.maxParticipants} peserta
+            {activity.participants}/{activity.maxParticipants}
           </Text>
-          <Ionicons name="arrow-forward" size={16} color="#2f80ed" />
         </View>
       </View>
     </Pressable>
@@ -60,12 +56,11 @@ export default function ActivityCard({
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    marginBottom: 14,
-    padding: 12,
-    borderRadius: 18,
+    flex: 1,
+    aspectRatio: 1,
+    marginBottom: 12,
+    borderRadius: 14,
+    overflow: "hidden",
     backgroundColor: "white",
     borderWidth: 1,
     borderColor: "#e8edf5",
@@ -80,61 +75,57 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   imageContainer: {
-    width: 132,
-    height: 132,
+    flex: 1,
     overflow: "hidden",
-    borderRadius: 14,
     backgroundColor: "#e8edf5",
   },
   image: {
     width: "100%",
     height: "100%",
   },
-  details: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: "center",
-  },
   categoryPill: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: "#eff6ff",
+    position: "absolute",
+    left: 8,
+    top: 8,
+    maxWidth: "85%",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: "rgba(255,255,255,0.94)",
   },
   category: {
     color: "#2f80ed",
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  details: {
+    height: 74,
+    minWidth: 0,
+    justifyContent: "center",
+    paddingHorizontal: 9,
+    paddingVertical: 6,
   },
   title: {
-    marginTop: 8,
     color: "#142443",
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: "700",
-    lineHeight: 21,
+    lineHeight: 17,
   },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    marginTop: 7,
+    gap: 4,
+    marginTop: 5,
   },
   location: {
+    flex: 1,
     flexShrink: 1,
     color: "#7b8799",
-    fontSize: 13,
-  },
-  participantRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
+    fontSize: 10,
   },
   participants: {
-    flex: 1,
     color: "#52647c",
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 9,
+    fontWeight: "700",
   },
 });

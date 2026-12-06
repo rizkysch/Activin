@@ -118,7 +118,7 @@ export default function BatteryScreen() {
         maxWidth: 680,
         alignSelf: "center",
         padding: 20,
-        paddingBottom: 40,
+        paddingBottom: 130,
       }}
     >
       <Text

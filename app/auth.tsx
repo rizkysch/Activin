@@ -44,12 +44,17 @@ export default function AuthScreen() {
       if (mode === "signUp") {
         const { session } = await signUpWithEmail(email, password);
         if (session) {
-          shouldNavigateToActivities = true;
+          // Supabase may create a session immediately when email confirmation
+          // is disabled. End it so registration never grants home access.
+          await signOut();
+          setNotice("Akun berhasil dibuat. Silakan masuk dengan email dan kata sandi Anda.");
         } else {
           setNotice(
-            "Akun berhasil dibuat. Periksa email Anda untuk konfirmasi sebelum masuk.",
+            "Akun berhasil dibuat. Periksa email untuk konfirmasi, lalu masuk dengan akun Anda.",
           );
         }
+        setMode("signIn");
+        setPassword("");
       } else {
         await signInWithEmail(email, password);
         shouldNavigateToActivities = true;
@@ -109,6 +114,7 @@ export default function AuthScreen() {
           flexGrow: 1,
           justifyContent: "center",
           padding: 20,
+          paddingBottom: 130,
         }}
         keyboardShouldPersistTaps="handled"
       >
