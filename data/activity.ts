@@ -207,6 +207,12 @@ export async function fetchActivityById(id: number): Promise<Activity | null> {
 
 export async function createActivityOnApi(input: NewActivityInput): Promise<Activity> {
   if (isSupabaseConfigured) {
+    const client = getSupabaseClient();
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError || !authData.user) {
+      throw new Error("Masuk ke akun sebelum membuat aktivitas.");
+    }
+
     let imageUrl = activityImages[input.category] ?? activityImages.Workshop;
     let uploadedImagePath: string | null = null;
 
@@ -233,12 +239,6 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
         throw new Error("Ukuran gambar maksimal 5 MB.");
       }
 
-      const client = getSupabaseClient();
-      const { data: authData, error: authError } = await client.auth.getUser();
-      if (authError || !authData.user) {
-        throw new Error("Masuk ke akun sebelum mengunggah gambar cover.");
-      }
-
       uploadedImagePath = `${authData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
       const { error: uploadError } = await client.storage
         .from("activity-covers")
@@ -257,22 +257,40 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
       imageUrl = client.storage.from("activity-covers").getPublicUrl(uploadedImagePath).data.publicUrl;
     }
 
-    const { data, error } = await getSupabaseClient()
+    const activityPayload = {
+      title: input.title,
+      category: input.category,
+      location: input.location,
+      date: input.date,
+      time: input.time,
+      participants: 1,
+      max_participants: input.maxParticipants,
+      image_url: imageUrl,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+    };
+    const activitySelection =
+      "id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude";
+    let insertResult = await client
       .from("activities")
-      .insert({
-        title: input.title,
-        category: input.category,
-        location: input.location,
-        date: input.date,
-        time: input.time,
-        participants: 1,
-        max_participants: input.maxParticipants,
-        image_url: imageUrl,
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
-      })
-      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
+      .insert({ ...activityPayload, created_by: authData.user.id })
+      .select(activitySelection)
       .single();
+
+    if (
+      insertResult.error?.code === "PGRST204" &&
+      /could not find the ['"]created_by['"] column of ['"]activities['"] in the schema cache/i.test(
+        insertResult.error.message,
+      )
+    ) {
+      insertResult = await client
+        .from("activities")
+        .insert(activityPayload)
+        .select(activitySelection)
+        .single();
+    }
+
+    const { data, error } = insertResult;
 
     if (error) {
       if (uploadedImagePath) {

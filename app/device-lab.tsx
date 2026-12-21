@@ -91,6 +91,9 @@ export default function DeviceLabScreen() {
       {button("notification", "Kirim notifikasi uji", "Kirim notifikasi lokal sekarang setelah izin diberikan", "notifications-outline", () => void notify())}
       {notificationReceivedAt ? <Text accessibilityLiveRegion="polite" style={{ marginTop: 8, color: "#047857", fontSize: 12 }}>Notifikasi diterima aplikasi pada {notificationReceivedAt.toLocaleTimeString()}.</Text> : null}
 
+      <Text style={sectionTitle}>Push notifications</Text>
+      {button("push-screen", "Daftarkan perangkat", "Ambil dan salin Expo Push Token", "notifications-outline", () => router.push("/push"))}
+
       <Text style={sectionTitle}>Undang teman</Text>
       {button("contacts", "Pilih kontak untuk undangan", "Muat maksimal 20 nama dan nomor hanya setelah izin", "people-outline", () => void loadContacts())}
       {contacts.map((contact, index) => <Pressable key={`${contact.fullName}-${index}`} onPress={() => void invite(contact).catch((error) => setFeedback({ tone: "error", message: error instanceof Error ? error.message : "Gagal membuka undangan." }))} style={{ marginTop: 8, padding: 13, borderRadius: 12, backgroundColor: "white", borderWidth: 1, borderColor: palette.border }}><Text style={{ color: palette.ink, fontWeight: "700" }}>{contact.fullName || "Kontak tanpa nama"}</Text><Text style={{ marginTop: 3, color: palette.muted, fontSize: 12 }}>{contact.phones?.[0]?.number || "Ketuk untuk berbagi undangan"}</Text></Pressable>)}

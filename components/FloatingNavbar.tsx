@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, usePathname, type Href } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { performHapticFeedback } from "../lib/hapticsFeedback";
 
 const tabs: {
   label: string;
@@ -65,7 +66,10 @@ export default function FloatingNavbar() {
               accessibilityLabel={`Buka halaman ${tab.label}`}
               accessibilityState={{ selected: active }}
               onPress={() => {
-                if (pathname !== tab.href) router.replace(tab.href);
+                if (pathname !== tab.href) {
+                  performHapticFeedback("selection");
+                  router.replace(tab.href);
+                }
               }}
               style={({ pressed }) => ({
                 flex: 1,

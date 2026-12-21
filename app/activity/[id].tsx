@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -16,6 +17,7 @@ import AuthGuard from "../../components/AuthGuard";
 import { fetchActivityById } from "../../data/activity";
 import { Activity } from "../../types/activity";
 import { addActivityToCalendar, calculateDistanceKm, Coordinates, getCurrentCoordinates, scheduleActivityReminder, shareActivity } from "../../lib/deviceAccess";
+import { performHapticFeedback } from "../../lib/hapticsFeedback";
 
 export default function ActivityDetailScreen() {
   return (
@@ -48,14 +50,18 @@ function ActivityDetailContent() {
         }
       } catch (error) {
         if (isMounted) {
-          setLoadError(error instanceof Error ? error.message : "Gagal memuat aktivitas.");
+          setLoadError(
+            error instanceof Error ? error.message : "Gagal memuat aktivitas.",
+          );
         }
       } finally {
         if (isMounted) setIsLoading(false);
       }
     };
     void loadActivity();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
   const handleGoBack = () => router.back();
@@ -92,6 +98,7 @@ function ActivityDetailContent() {
 
     setParticipants((current) => current + 1);
     setIsJoined(true);
+    performHapticFeedback("success");
   };
 
   const runDeviceAction = async (action: () => Promise<string>) => {
@@ -100,10 +107,12 @@ function ActivityDetailContent() {
     try {
       const message = await action();
       setDeviceActionMessage(message);
+      performHapticFeedback("success");
       Alert.alert("Aktivitas", message);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Fitur perangkat gagal dijalankan.";
       setDeviceActionMessage(message);
+      performHapticFeedback("error");
       Alert.alert("Tidak dapat menjalankan fitur", message);
     } finally {
       setIsUsingDeviceFeature(false);
