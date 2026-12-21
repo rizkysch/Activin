@@ -105,10 +105,14 @@ function canConfigureAndroidNotificationChannels(): boolean {
 async function requestNotificationPermission(channelId?: string): Promise<boolean> {
   const canUseChannel = canConfigureAndroidNotificationChannels();
   if (canUseChannel && channelId) {
-    const isTestChannel = channelId === "device-lab-test";
+    const channelName = channelId === "device-lab-test"
+      ? "Notifikasi uji Activin"
+      : channelId === "local-demo"
+        ? "Demo notifikasi lokal"
+        : "Pengingat aktivitas";
     await Notifications.setNotificationChannelAsync(channelId, {
-      name: isTestChannel ? "Notifikasi uji Activin" : "Pengingat aktivitas",
-      importance: isTestChannel
+      name: channelName,
+      importance: channelId === "device-lab-test"
         ? Notifications.AndroidImportance.HIGH
         : Notifications.AndroidImportance.DEFAULT,
       sound: "default",
@@ -142,6 +146,46 @@ export async function scheduleTestNotification(): Promise<string> {
     },
     trigger: null,
   });
+}
+
+/** Sends an immediate local notification and returns its notification identifier. */
+export async function sendLocalDemoNotification(): Promise<string> {
+  await requestNotificationPermission("local-demo");
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Notifikasi langsung Activin",
+      body: "Notifikasi lokal berhasil dikirim.",
+      sound: "default",
+      data: { source: "local-notification-demo", kind: "instant" },
+    },
+    trigger: null,
+  });
+}
+
+/** Schedules a one-time local notification after the requested number of seconds. */
+export async function scheduleLocalDemoNotification(seconds: number): Promise<string> {
+  if (!Number.isFinite(seconds) || seconds < 1) {
+    throw new Error("Waktu jadwal harus minimal 1 detik.");
+  }
+  await requestNotificationPermission("local-demo");
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: "Pengingat terjadwal Activin",
+      body: `Notifikasi ini dijadwalkan ${seconds} detik sebelumnya.`,
+      sound: "default",
+      data: { source: "local-notification-demo", kind: "scheduled" },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds,
+      ...(canConfigureAndroidNotificationChannels() ? { channelId: "local-demo" } : {}),
+    },
+  });
+}
+
+/** Cancels only the scheduled notification identified by notificationId. */
+export async function cancelLocalDemoNotification(notificationId: string): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
 export async function scheduleActivityReminder(activity: {

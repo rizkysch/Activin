@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from "rea
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Contacts from "expo-contacts";
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { getCurrentCoordinates, scheduleTestNotification } from "../lib/deviceAccess";
 
 type ContactRow = { fullName?: string | null; phones?: Array<{ number?: string | null }> | null };
@@ -89,6 +89,9 @@ export default function DeviceLabScreen() {
       {button("location", "Baca lokasi saat ini", "Izin lokasi foreground · akurasi perangkat", "navigate-outline", () => void useLocation())}
       {locationText ? <Text style={{ marginTop: 8, color: palette.ink, fontSize: 12 }}>📍 {locationText}</Text> : null}
       {button("notification", "Kirim notifikasi uji", "Kirim notifikasi lokal sekarang setelah izin diberikan", "notifications-outline", () => void notify())}
+      {button("local-notifications", "Demo Modul 6: notifikasi lokal", "Kirim, jadwalkan, dan batalkan satu notifikasi demo", "notifications-circle-outline", () => router.push("/local-notifications" as Href))}
+      {button("push-registration", "Demo Modul 6: registrasi push", "Minta izin, dapatkan token, dan kirim remote push test", "cloud-upload-outline", () => router.push("/push-registration" as Href))}
+      {button("notification-routing", "Demo Modul 6: receiver & routing", "Lihat payload dan uji navigasi dari notifikasi", "git-branch-outline", () => router.push("/notification-routing" as Href))}
       {notificationReceivedAt ? <Text accessibilityLiveRegion="polite" style={{ marginTop: 8, color: "#047857", fontSize: 12 }}>Notifikasi diterima aplikasi pada {notificationReceivedAt.toLocaleTimeString()}.</Text> : null}
 
       <Text style={sectionTitle}>Undang teman</Text>
