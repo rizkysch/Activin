@@ -1,19 +1,38 @@
-import Constants from "expo-constants";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Device from "expo-device";
 import { AndroidImportance } from "expo-notifications";
 import * as Notifications from "expo-notifications";
 import { Alert, Platform } from "react-native";
 
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  try {
-    if (!Device.isDevice) {
-      Alert.alert(
-        "Perangkat tidak didukung",
-        "Push notification hanya dapat didaftarkan dari perangkat fisik.",
-      );
-      return null;
-    }
+  if (Platform.OS === "web") {
+    Alert.alert(
+      "Platform tidak didukung",
+      "Pendaftaran push notification tersedia di Android dan iOS.",
+    );
+    return null;
+  }
 
+  if (!Device.isDevice) {
+    Alert.alert(
+      "Perangkat tidak didukung",
+      "Gunakan perangkat fisik untuk mendaftarkan Expo Push Token.",
+    );
+    return null;
+  }
+
+  if (
+    Platform.OS === "android" &&
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+  ) {
+    Alert.alert(
+      "Development build diperlukan",
+      "Push remote Android tidak tersedia di Expo Go. Notifikasi lokal tetap bisa digunakan.",
+    );
+    return null;
+  }
+
+  try {
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
         name: "default",
@@ -24,15 +43,16 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     }
 
     const currentPermission = await Notifications.getPermissionsAsync();
-    const permission =
-      currentPermission.status === "granted"
-        ? currentPermission
-        : await Notifications.requestPermissionsAsync();
+    const permission = currentPermission.granted
+      ? currentPermission
+      : await Notifications.requestPermissionsAsync();
 
-    if (permission.status !== "granted") {
+    if (!permission.granted) {
       Alert.alert(
-        "Izin notifikasi diperlukan",
-        "Izinkan notifikasi untuk mendaftarkan perangkat Activin.",
+        "Izin notifikasi ditolak",
+        permission.canAskAgain
+          ? "Izinkan notifikasi untuk mendapatkan Expo Push Token."
+          : "Aktifkan notifikasi Activin melalui Pengaturan perangkat.",
       );
       return null;
     }
@@ -49,10 +69,10 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return pushTokenData.data;
   } catch (error) {
     Alert.alert(
-      "Gagal mendaftarkan push notification",
+      "Gagal mendaftar push notification",
       error instanceof Error
         ? error.message
-        : "Terjadi kesalahan yang tidak diketahui.",
+        : "Terjadi kesalahan saat mengambil Expo Push Token.",
     );
     return null;
   }

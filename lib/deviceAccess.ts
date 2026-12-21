@@ -3,7 +3,6 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { AndroidImportance } from "expo-notifications";
 import * as Calendar from "expo-calendar/legacy";
 import * as Location from "expo-location";
-import { AndroidImportance } from "expo-notifications";
 import * as Notifications from "expo-notifications";
 
 export type Coordinates = {

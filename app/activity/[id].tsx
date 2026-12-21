@@ -89,10 +89,17 @@ function ActivityDetailContent() {
     );
   }
 
-  const canJoin = participants < activity.maxParticipants && !isJoined;
+  const canJoin = isJoined || participants < activity.maxParticipants;
 
   const handleJoin = () => {
     if (!canJoin) {
+      return;
+    }
+
+    if (isJoined) {
+      setParticipants((current) => Math.max(0, current - 1));
+      setIsJoined(false);
+      performHapticFeedback("selection");
       return;
     }
 
@@ -213,12 +220,19 @@ function ActivityDetailContent() {
       </View>
 
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isJoined ? "Batalkan keikutsertaan" : "Join Activity"}
+        accessibilityState={{ disabled: !canJoin }}
         onPress={handleJoin}
         disabled={!canJoin}
-        style={[styles.joinButton, !canJoin && styles.joinButtonDisabled]}
+        style={[
+          styles.joinButton,
+          isJoined && styles.joinButtonJoined,
+          !canJoin && styles.joinButtonDisabled,
+        ]}
       >
         <Text style={styles.joinButtonText}>
-          {isJoined ? "Joined" : "Join Activity"}
+          {isJoined ? "Batalkan keikutsertaan" : "Join Activity"}
         </Text>
       </Pressable>
 
@@ -287,6 +301,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: "center",
+  },
+  joinButtonJoined: {
+    backgroundColor: "#dc2626",
   },
   joinButtonDisabled: {
     backgroundColor: "#9ca3af",

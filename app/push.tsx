@@ -9,6 +9,10 @@ import {
   View,
 } from "react-native";
 import { registerForPushNotificationsAsync } from "../lib/notificationService";
+import {
+  getCurrentActivityPushUserId,
+  savePushTokenForUser,
+} from "../lib/activityPush";
 
 type Feedback = { tone: "success" | "error"; message: string } | null;
 
@@ -24,19 +28,35 @@ export default function PushNotificationsScreen() {
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
 
   const register = async () => {
+    if (loading) return;
+
     setLoading(true);
     setFeedback(null);
+    setExpoPushToken(null);
+    setTokenSaved(null);
+    let token: string | null = null;
     try {
-      const token = await registerForPushNotificationsAsync();
+      token = await registerForPushNotificationsAsync();
       setExpoPushToken(token);
-      if (token) {
-        setFeedback({
-          tone: "success",
-          message: "Push token berhasil didapat.",
-        });
-      }
+      if (!token) return;
+
+      const userId = await getCurrentActivityPushUserId();
+      await savePushTokenForUser(userId, token);
+      setTokenSaved(true);
+      setFeedback({ tone: "success", message: "Token didapat dan tersimpan." });
+    } catch (error: unknown) {
+      if (token) setTokenSaved(false);
+      setFeedback({
+        tone: "error",
+        message: error instanceof Error
+          ? token
+            ? `Token didapat tetapi gagal disimpan: ${error.message}`
+            : error.message
+          : "Terjadi kesalahan saat mendaftarkan perangkat.",
+      });
     } finally {
       setLoading(false);
     }
@@ -164,6 +184,18 @@ export default function PushNotificationsScreen() {
               }}
             >
               {expoPushToken}
+            </Text>
+            <Text
+              style={{
+                marginTop: 8,
+                color: tokenSaved === false ? "#b91c1c" : "#047857",
+                fontSize: 12,
+                lineHeight: 18,
+              }}
+            >
+              {tokenSaved
+                ? "Perangkat tersimpan untuk menerima pemberitahuan aktivitas baru."
+                : "Token berhasil diambil, tetapi belum tersimpan untuk pemberitahuan aktivitas baru."}
             </Text>
             <Pressable
               accessibilityRole="button"
