@@ -498,34 +498,95 @@ export default function Index() {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: 20,
-                gap: 12,
+                gap: 14,
+                marginBottom: 18,
+                padding: 20,
+                borderRadius: 24,
+                backgroundColor: "#142443",
+                overflow: "hidden",
               }}
             >
               <View style={{ flex: 1 }}>
-                <Text
+                <View
                   style={{
-                    color: "#2f80ed",
-                    fontSize: 12,
-                    fontWeight: "800",
-                    letterSpacing: 1.4,
+                    alignSelf: "flex-start",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 20,
+                    backgroundColor: "#21385f",
                   }}
                 >
-                  ACTIVIN · MALANG
-                </Text>
+                  <View
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: "#6ee7b7",
+                    }}
+                  />
+                  <Text
+                    style={{
+                      color: "#c5dcff",
+                      fontSize: 10,
+                      fontWeight: "800",
+                      letterSpacing: 1,
+                    }}
+                  >
+                    ACTIVIN · MALANG
+                  </Text>
+                </View>
                 <Text
                   style={{
-                    marginTop: 6,
-                    color: "#142443",
-                    fontSize: 28,
+                    marginTop: 12,
+                    color: "white",
+                    fontSize: 27,
                     fontWeight: "800",
+                    letterSpacing: -0.5,
                   }}
                 >
                   Cari kegiatan seru
                 </Text>
-                <Text style={{ marginTop: 4, color: "#68758a", fontSize: 15 }}>
+                <Text
+                  style={{
+                    maxWidth: 300,
+                    marginTop: 5,
+                    color: "#c1cde0",
+                    fontSize: 14,
+                    lineHeight: 20,
+                  }}
+                >
                   Temukan teman dan aktivitas baru di sekitarmu.
                 </Text>
+                <View
+                  style={{
+                    alignSelf: "flex-start",
+                    marginTop: 14,
+                    paddingHorizontal: 11,
+                    paddingVertical: 7,
+                    borderRadius: 12,
+                    backgroundColor: "#21385f",
+                  }}
+                >
+                  <Text style={{ color: "#dceaff", fontSize: 11, fontWeight: "700" }}>
+                    {activities.length} aktivitas menanti
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={{
+                  width: 58,
+                  height: 58,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 20,
+                  backgroundColor: "#2f80ed",
+                  transform: [{ rotate: "8deg" }],
+                }}
+              >
+                <Ionicons name="sparkles" size={29} color="white" />
               </View>
             </View>
             <View
