@@ -4,7 +4,7 @@ import { Redirect } from "expo-router";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function AuthGuard({ children }: PropsWithChildren) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, role } = useAuth();
 
   if (isLoading) {
     return (
@@ -25,6 +25,9 @@ export default function AuthGuard({ children }: PropsWithChildren) {
   }
 
   if (!isAuthenticated) {
+    return <Redirect href="/auth" />;
+  }
+  if (!role) {
     return <Redirect href="/auth" />;
   }
 

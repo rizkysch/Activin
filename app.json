@@ -21,6 +21,8 @@
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
         "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS"
       ]
@@ -68,6 +70,12 @@
         "expo-contacts",
         {
           "contactsPermission": "Pilih kontak untuk mengundang teman ke aktivitas."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Activin memerlukan akses kalender untuk menyimpan aktivitas yang Anda pilih."
         }
       ],
       "expo-notifications",

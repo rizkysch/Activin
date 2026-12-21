@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ActivityCard from "../components/ActivityCard";
 import { createActivityOnApi, fetchActivities, NewActivityInput } from "../data/activity";
 import { isSupabaseConfigured } from "../lib/supabase";
-import { notifyNewActivitySubscribers } from "../lib/activityPush";
+import { notifyAdminsAboutActivity } from "../lib/activityPush";
 import { fetchMalangWeather } from "../data/weather";
 import { Coordinates, getCurrentCoordinates, parseActivityDateTime } from "../lib/deviceAccess";
 import { performHapticFeedback } from "../lib/hapticsFeedback";
@@ -112,143 +112,6 @@ export default function Index() {
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [weatherReloadKey, setWeatherReloadKey] = useState(0);
   const [isRefreshingWeather, setIsRefreshingWeather] = useState(false);
-  const [lastNotificationId, setLastNotificationId] = useState<string | null>(null);
-  const [notificationBusy, setNotificationBusy] = useState<string | null>(null);
-  const [notificationFeedback, setNotificationFeedback] = useState<{
-    tone: "success" | "error" | "info";
-    message: string;
-  } | null>(null);
-
-  const runNotificationAction = async (
-    key: string,
-    action: () => Promise<string>,
-  ) => {
-    setNotificationBusy(key);
-    setNotificationFeedback(null);
-    try {
-      setNotificationFeedback({ tone: "success", message: await action() });
-    } catch (error) {
-      setNotificationFeedback({
-        tone: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Notifikasi tidak dapat dijalankan.",
-      });
-    } finally {
-      setNotificationBusy(null);
-    }
-  };
-
-  const ensureNotificationPermission = async () => {
-    const current = await Notifications.getPermissionsAsync();
-    const permission = current.granted
-      ? current
-      : await Notifications.requestPermissionsAsync();
-    if (!permission.granted) {
-      throw new Error(
-        permission.canAskAgain
-          ? "Izin notifikasi belum diberikan. Izinkan notifikasi Activin lalu coba lagi."
-          : "Izin notifikasi ditolak. Aktifkan notifikasi Activin di pengaturan perangkat.",
-      );
-    }
-  };
-
-  const triggerInstantNotification = () =>
-    runNotificationAction("instant", async () => {
-      await ensureNotificationPermission();
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Cari kegiatan seru di Activin",
-          body: "Yuk temukan aktivitas dan teman baru di sekitar Malang.",
-          sound: "default",
-          data: { source: "activin-home", type: "instant-activity-reminder" },
-        },
-        trigger: null,
-      });
-      return "Notifikasi Activin dikirim.";
-    });
-
-  const scheduleDelayedNotification = () =>
-    runNotificationAction("schedule", async () => {
-      await ensureNotificationPermission();
-      const notificationId = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Pengingat dari Activin",
-          body: "Sudah ada aktivitas seru menantimu di sekitar Malang.",
-          sound: "default",
-          data: { source: "activin-home", type: "scheduled-activity-reminder" },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 5,
-        },
-      });
-      setLastNotificationId(notificationId);
-      return "Pengingat aktivitas dijadwalkan dalam 5 detik.";
-    });
-
-  const cancelLastNotification = async () => {
-    if (!lastNotificationId) {
-      setNotificationFeedback({
-        tone: "info",
-        message: "Belum ada notifikasi terjadwal untuk dibatalkan.",
-      });
-      return;
-    }
-    await runNotificationAction("cancel", async () => {
-      await Notifications.cancelScheduledNotificationAsync(lastNotificationId);
-      setLastNotificationId(null);
-      return "Notifikasi terjadwal terakhir dibatalkan.";
-    });
-  };
-
-  const clearAllNotifications = () =>
-    runNotificationAction("clear", async () => {
-      await Promise.all([
-        Notifications.cancelAllScheduledNotificationsAsync(),
-        Notifications.dismissAllNotificationsAsync(),
-      ]);
-      setLastNotificationId(null);
-      return "Semua notifikasi terjadwal dan notifikasi yang tampil telah dihapus.";
-    });
-
-  const notificationActionButton = (
-    key: string,
-    title: string,
-    icon: keyof typeof Ionicons.glyphMap,
-    onPress: () => void,
-  ) => (
-    <Pressable
-      key={key}
-      accessibilityRole="button"
-      accessibilityState={{ busy: notificationBusy === key, disabled: notificationBusy !== null }}
-      disabled={notificationBusy !== null}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexBasis: "48%",
-        flexGrow: 1,
-        minHeight: 48,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 7,
-        paddingHorizontal: 8,
-        borderRadius: 11,
-        backgroundColor: pressed ? "#d8eaff" : "#eff6ff",
-        opacity: notificationBusy && notificationBusy !== key ? 0.55 : 1,
-      })}
-    >
-      {notificationBusy === key ? (
-        <ActivityIndicator size="small" color="#2f80ed" />
-      ) : (
-        <Ionicons name={icon} size={17} color="#2f80ed" />
-      )}
-      <Text style={{ color: "#2f80ed", fontSize: 12, fontWeight: "700" }}>
-        {title}
-      </Text>
-    </Pressable>
-  );
 
   useEffect(() => {
     let isMounted = true;
@@ -289,7 +152,9 @@ export default function Index() {
       .then((validInput) => createActivityOnApi(validInput))
       .then(async (createdActivity) => {
         performHapticFeedback("success");
-        setActivities((current) => [createdActivity, ...current]);
+        if (!isSupabaseConfigured) {
+          setActivities((current) => [createdActivity, ...current]);
+        }
         setVenueCoordinates(null);
         setVenueLatitudeInput("");
         setVenueLongitudeInput("");
@@ -299,16 +164,20 @@ export default function Index() {
         setActivityReloadError(null);
         setSelectedCategory("All");
         setSearch("");
-        let result = `Aktivitas "${createdActivity.title}" berhasil dibuat dan ditampilkan.`;
+        let result = isSupabaseConfigured
+          ? `Pengajuan "${createdActivity.title}" berhasil dikirim dan menunggu persetujuan admin.`
+          : `Aktivitas "${createdActivity.title}" berhasil dibuat dan ditampilkan.`;
         if (isSupabaseConfigured) {
           try {
-            const sent = await notifyNewActivitySubscribers(createdActivity.id);
+            const { sent, failed, errors } = await notifyAdminsAboutActivity(
+              createdActivity.id,
+            );
             result += sent > 0
-              ? ` Pemberitahuan diterima layanan push untuk ${sent} perangkat.`
-              : " Belum ada perangkat yang mendaftar untuk pemberitahuan aktivitas baru.";
+              ? ` Admin diberi tahu melalui push ke ${sent} perangkat${failed > 0 ? `; ${failed} gagal${errors?.length ? `: ${errors.join("; ")}` : ""}` : ""}.`
+              : " Belum ada perangkat admin yang mendaftar untuk notifikasi.";
           } catch (error: unknown) {
             const reason = error instanceof Error ? error.message : "Kesalahan tidak diketahui.";
-            result += ` Aktivitas tersimpan, tetapi push gagal: ${reason}`;
+            result += ` Namun notifikasi admin gagal dikirim: ${reason}`;
           }
         }
         setCreateActivityResult(result);
@@ -758,89 +627,6 @@ export default function Index() {
                   {isRefreshingWeather ? "Memperbarui..." : "Perbarui cuaca"}
                 </Text>
               </Pressable>
-            </View>
-            <View
-              style={{
-                marginBottom: 18,
-                padding: 18,
-                borderRadius: 18,
-                backgroundColor: "white",
-                borderWidth: 1,
-                borderColor: "#e5eaf2",
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View
-                  style={{
-                    width: 40,
-                    height: 40,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: 13,
-                    backgroundColor: "#e8f4ff",
-                  }}
-                >
-                  <Ionicons name="notifications-outline" size={21} color="#2f80ed" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: "#142443", fontSize: 16, fontWeight: "800" }}>
-                    Pengingat aktivitas
-                  </Text>
-                  <Text style={{ marginTop: 3, color: "#71829a", fontSize: 12 }}>
-                    Kelola notifikasi lokal Activin.
-                  </Text>
-                </View>
-              </View>
-              <Text
-                selectable
-                style={{ marginTop: 12, color: "#52647c", fontSize: 12, lineHeight: 18 }}
-              >
-                ID terjadwal terakhir: {lastNotificationId ?? "Belum ada"}
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                {notificationActionButton(
-                  "instant",
-                  "Kirim sekarang",
-                  "paper-plane-outline",
-                  () => void triggerInstantNotification(),
-                )}
-                {notificationActionButton(
-                  "schedule",
-                  "Jadwalkan 5 detik",
-                  "time-outline",
-                  () => void scheduleDelayedNotification(),
-                )}
-                {notificationActionButton(
-                  "cancel",
-                  "Batalkan terakhir",
-                  "close-circle-outline",
-                  () => void cancelLastNotification(),
-                )}
-                {notificationActionButton(
-                  "clear",
-                  "Hapus semua",
-                  "trash-outline",
-                  () => void clearAllNotifications(),
-                )}
-              </View>
-              {notificationFeedback ? (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={{
-                    marginTop: 10,
-                    color:
-                      notificationFeedback.tone === "error"
-                        ? "#b91c1c"
-                        : notificationFeedback.tone === "success"
-                          ? "#047857"
-                          : "#1d4ed8",
-                    fontSize: 12,
-                    lineHeight: 18,
-                  }}
-                >
-                  {notificationFeedback.message}
-                </Text>
-              ) : null}
             </View>
             <Modal
               visible={isCreateFormVisible}

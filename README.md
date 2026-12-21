@@ -32,6 +32,23 @@ an activity detail requires a signed-in session and redirects signed-out users
 to **Akun Activin**. That screen also remains available to signed-in users for
 account and sign-out actions.
 
+New accounts receive the `user` role. The sign-in screen offers **User** and
+**Admin** choices, but checks the account's stored role; choosing Admin does not
+grant administrator access. To promote an account, first create it through
+Activin, then run this in the Supabase SQL Editor using the account's email:
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = (
+  select id from auth.users where email = 'YOUR_ADMIN_EMAIL'
+);
+```
+
+The role and activity-moderation migrations must be applied before sign-in and
+moderation work. Admins can review pending submissions in **Akun Activin →
+Buka Panel Admin**.
+
 In the output, you'll find options to open the app in a
 
 - [development build](https://docs.expo.dev/develop/development-builds/introduction/)
@@ -49,9 +66,13 @@ to verify the session is restored. Use **Keluar** to sign out.
 
 ## Push notifications for new activities
 
-Push registration is tied to the signed-in Supabase user. When an activity is
-created, the `notify-new-activity` Edge Function sends a notification to devices
-that have registered an Expo Push Token.
+After a successful sign-in, the app requests notification permission and
+registers an Expo Push Token for that Supabase user on supported mobile devices.
+Declining permission does not block sign-in. New activity submissions remain
+pending until an admin approves them. The `notify-new-activity` Edge Function
+notifies registered admin devices about submissions, broadcasts approved
+activities to registered user devices, and sends rejection/deletion updates to
+the activity creator.
 
 Deploy the database migration and Edge Function to the same Supabase project
 configured in `.env`:
@@ -63,16 +84,25 @@ npx supabase db push
 npx supabase functions deploy notify-new-activity
 ```
 
-In the app, sign in, open **Lab Perangkat → Daftarkan perangkat**, and allow
-notifications. Create an activity while connected to Supabase to test the
-notification. The activity remains saved if push delivery fails; the result
-screen reports the delivery error separately.
+In the app, sign in and allow notifications when prompted. The token is
+registered automatically; the **Lab Perangkat → Daftarkan perangkat** screen
+remains available for manual checks. Create an activity as a user, then sign in
+as an admin and open **Akun Activin → Buka Panel Admin** to approve, reject, or
+delete it. Approved activities are shown in the public feed and trigger a push
+notification to registered user devices.
 
 Use a physical device. Expo Go does not support remote push notifications on
 Android; use an Android development build there. iOS push delivery also depends
 on valid push credentials being configured for the app's Expo project. The
 number reported by the app means Expo accepted the push tickets, not that every
 device has displayed the notification.
+
+On an activity detail page, **Pengingat** schedules a local notification one
+hour before its start time; tapping it again cancels that reminder. The
+**Kalender** action saves the event to a writable device calendar after calendar
+permission is granted. `expo-calendar` is not available in Expo Go for this
+project's SDK version, so calendar integration requires a development build.
+Local reminder notifications can still be tested in Expo Go.
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 

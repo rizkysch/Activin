@@ -1,6 +1,30 @@
 import type { AuthResponse } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase";
 
+export type AccountRole = "user" | "admin";
+
+export async function getAccountRole(userId: string): Promise<AccountRole> {
+  const { data, error } = await getSupabaseClient()
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memeriksa peran akun: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error(
+      "Peran akun belum tersedia. Pastikan migrasi role sudah diterapkan.",
+    );
+  }
+  if (data.role !== "user" && data.role !== "admin") {
+    throw new Error("Peran akun tidak valid.");
+  }
+
+  return data.role;
+}
+
 export async function signUpWithEmail(
   email: string,
   password: string,

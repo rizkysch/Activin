@@ -16,7 +16,16 @@ import { router, useLocalSearchParams } from "expo-router";
 import AuthGuard from "../../components/AuthGuard";
 import { fetchActivityById } from "../../data/activity";
 import { Activity } from "../../types/activity";
-import { addActivityToCalendar, calculateDistanceKm, Coordinates, getCurrentCoordinates, scheduleActivityReminder, shareActivity } from "../../lib/deviceAccess";
+import {
+  addActivityToCalendar,
+  calculateDistanceKm,
+  cancelActivityReminder,
+  Coordinates,
+  getCurrentCoordinates,
+  hasActivityReminderScheduled,
+  scheduleActivityReminder,
+  shareActivity,
+} from "../../lib/deviceAccess";
 import { performHapticFeedback } from "../../lib/hapticsFeedback";
 
 export default function ActivityDetailScreen() {
@@ -36,6 +45,7 @@ function ActivityDetailContent() {
   const [participants, setParticipants] = useState(0);
   const [deviceActionMessage, setDeviceActionMessage] = useState<string | null>(null);
   const [isUsingDeviceFeature, setIsUsingDeviceFeature] = useState(false);
+  const [isReminderScheduled, setIsReminderScheduled] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
 
   useEffect(() => {
@@ -64,6 +74,36 @@ function ActivityDetailContent() {
     };
   }, [id]);
 
+  const activityId = activity?.id;
+  useEffect(() => {
+    if (activityId === undefined) {
+      return;
+    }
+
+    let isMounted = true;
+    const loadReminderStatus = async () => {
+      try {
+        const isScheduled = await hasActivityReminderScheduled(activityId);
+        if (isMounted) {
+          setIsReminderScheduled(isScheduled);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setDeviceActionMessage(
+            error instanceof Error
+              ? error.message
+              : "Status pengingat aktivitas tidak dapat diperiksa.",
+          );
+        }
+      }
+    };
+
+    void loadReminderStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [activityId]);
+
   const handleGoBack = () => router.back();
   const handleGoHome = () => router.replace("/");
 
@@ -89,13 +129,9 @@ function ActivityDetailContent() {
     );
   }
 
-  const canJoin = isJoined || participants < activity.maxParticipants;
+  const isFull = participants >= activity.maxParticipants;
 
   const handleJoin = () => {
-    if (!canJoin) {
-      return;
-    }
-
     if (isJoined) {
       setParticipants((current) => Math.max(0, current - 1));
       setIsJoined(false);
@@ -103,9 +139,25 @@ function ActivityDetailContent() {
       return;
     }
 
-    setParticipants((current) => current + 1);
+    if (isFull) {
+      performHapticFeedback("error");
+      Alert.alert(
+        "Peserta penuh",
+        `Kuota ${activity.maxParticipants} peserta untuk aktivitas ini sudah terpenuhi.`,
+      );
+      return;
+    }
+
+    const updatedParticipants = participants + 1;
+    setParticipants(updatedParticipants);
     setIsJoined(true);
     performHapticFeedback("success");
+    if (updatedParticipants >= activity.maxParticipants) {
+      Alert.alert(
+        "Peserta penuh",
+        `Kuota ${activity.maxParticipants} peserta sudah terpenuhi.`,
+      );
+    }
   };
 
   const runDeviceAction = async (action: () => Promise<string>) => {
@@ -135,15 +187,21 @@ function ActivityDetailContent() {
       label: "Kalender",
       icon: "calendar-outline" as const,
       action: async () => {
-        const result = await addActivityToCalendar(activity);
-        return result === "saved" ? "Aktivitas berhasil disimpan ke kalender." : result === "done" ? "Form kalender selesai. Periksa kalender perangkat untuk memastikan acara tersimpan." : "Form kalender ditutup tanpa menyimpan.";
+        await addActivityToCalendar(activity);
+        return "Aktivitas berhasil disimpan ke kalender perangkat.";
       },
     },
     {
-      label: "Pengingat",
-      icon: "notifications-outline" as const,
+      label: isReminderScheduled ? "Batalkan pengingat" : "Pengingat",
+      icon: isReminderScheduled ? "notifications-off-outline" as const : "notifications-outline" as const,
       action: async () => {
+        if (isReminderScheduled) {
+          await cancelActivityReminder(activity.id);
+          setIsReminderScheduled(false);
+          return "Pengingat aktivitas dibatalkan.";
+        }
         await scheduleActivityReminder(activity);
+        setIsReminderScheduled(true);
         return "Pengingat lokal dijadwalkan satu jam sebelum aktivitas.";
       },
     },
@@ -217,22 +275,28 @@ function ActivityDetailContent() {
         <Text style={styles.metaValue}>
           {participants}/{activity.maxParticipants}
         </Text>
+        {isFull ? <Text style={styles.fullCapacityText}>Kuota peserta sudah penuh.</Text> : null}
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isJoined ? "Batalkan keikutsertaan" : "Join Activity"}
-        accessibilityState={{ disabled: !canJoin }}
+        accessibilityLabel={
+          isJoined
+            ? "Batalkan keikutsertaan"
+            : isFull
+              ? "Peserta penuh"
+              : "Join Activity"
+        }
+        accessibilityHint={!isJoined && isFull ? "Tekan untuk melihat informasi kuota." : undefined}
         onPress={handleJoin}
-        disabled={!canJoin}
         style={[
           styles.joinButton,
           isJoined && styles.joinButtonJoined,
-          !canJoin && styles.joinButtonDisabled,
+          !isJoined && isFull && styles.joinButtonDisabled,
         ]}
       >
         <Text style={styles.joinButtonText}>
-          {isJoined ? "Batalkan keikutsertaan" : "Join Activity"}
+          {isJoined ? "Batalkan keikutsertaan" : isFull ? "Peserta penuh" : "Join Activity"}
         </Text>
       </Pressable>
 
@@ -289,6 +353,7 @@ const styles = StyleSheet.create({
   secondaryButton: { marginTop: 8, paddingVertical: 12, paddingHorizontal: 13, borderRadius: 10, backgroundColor: "#eff6ff", alignItems: "center" as const },
   secondaryButtonText: { color: "#2f80ed", fontWeight: "700" as const },
   actionMessage: { color: "#52647c", fontSize: 13, lineHeight: 19, marginTop: 0, marginBottom: 14 },
+  fullCapacityText: { marginTop: 6, color: "#b91c1c", fontSize: 13, fontWeight: "700" },
   quickActions: { flexDirection: "row", gap: 10, marginTop: -3, marginBottom: 16 },
   quickAction: { flex: 1, minHeight: 74, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "white", borderWidth: 1, borderColor: "#e5eaf2" },
   quickActionPressed: { backgroundColor: "#eff6ff", borderColor: "#93c5fd" },

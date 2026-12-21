@@ -86,6 +86,18 @@ export interface NewActivityInput {
   };
 }
 
+export type ActivityReviewStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "deleted";
+
+export interface ModerationActivity extends Activity {
+  status: ActivityReviewStatus;
+  createdBy: string | null;
+  createdAt: string;
+}
+
 interface CreatedTodoResponse {
   id: number;
   todo: string;
@@ -145,6 +157,7 @@ export async function fetchActivities(): Promise<Activity[]> {
     const { data, error } = await getSupabaseClient()
       .from("activities")
       .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
+      .eq("status", "approved")
       .order("id", { ascending: false })
       .limit(1000);
 
@@ -184,6 +197,32 @@ export async function fetchActivities(): Promise<Activity[]> {
     ),
   })));
   return [...sessionCreatedActivities, ...fetchedActivities];
+}
+
+export async function fetchActivitiesForModeration(): Promise<ModerationActivity[]> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Panel admin memerlukan koneksi Supabase.");
+  }
+
+  const { data, error } = await getSupabaseClient()
+    .from("activities")
+    .select(
+      "id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude,status,created_by,created_at",
+    )
+    .neq("status", "deleted")
+    .order("created_at", { ascending: false })
+    .limit(500);
+
+  if (error) {
+    throw new Error(`Gagal memuat daftar moderasi: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => ({
+    ...mapSupabaseActivity(row as SupabaseActivityRow),
+    status: row.status as ActivityReviewStatus,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+  }));
 }
 
 export async function fetchActivityById(id: number): Promise<Activity | null> {
@@ -271,26 +310,15 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
     };
     const activitySelection =
       "id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude";
-    let insertResult = await client
+    const { data, error } = await client
       .from("activities")
-      .insert({ ...activityPayload, created_by: authData.user.id })
+      .insert({
+        ...activityPayload,
+        created_by: authData.user.id,
+        status: "pending",
+      })
       .select(activitySelection)
       .single();
-
-    if (
-      insertResult.error?.code === "PGRST204" &&
-      /could not find the ['"]created_by['"] column of ['"]activities['"] in the schema cache/i.test(
-        insertResult.error.message,
-      )
-    ) {
-      insertResult = await client
-        .from("activities")
-        .insert(activityPayload)
-        .select(activitySelection)
-        .single();
-    }
-
-    const { data, error } = insertResult;
 
     if (error) {
       if (uploadedImagePath) {
@@ -299,6 +327,11 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
         } catch {
           // Preserve the activity insert error if cleanup also fails.
         }
+      }
+      if (/status|created_by/i.test(error.message)) {
+        throw new Error(
+          "Skema moderasi belum diterapkan di Supabase. Jalankan npx supabase db push --remote, lalu coba lagi.",
+        );
       }
       if (
         (input.latitude !== undefined || input.longitude !== undefined) &&
@@ -312,7 +345,6 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
     }
 
     const createdActivity = mapSupabaseActivity(data as SupabaseActivityRow);
-    sessionCreatedActivities.unshift(createdActivity);
     return createdActivity;
   }
 

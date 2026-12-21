@@ -1,5 +1,22 @@
 import { Platform } from "react-native";
 import { getSupabaseClient } from "./supabase";
+import { registerForPushNotificationsAsync } from "./notificationService";
+
+export type ActivityWorkflowAction =
+  | "submitted"
+  | "approve"
+  | "reject"
+  | "delete";
+
+export interface ActivityWorkflowResult {
+  sent: number;
+  failed: number;
+  errors?: string[];
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((message) => typeof message === "string");
+}
 
 export async function getCurrentActivityPushUserId(): Promise<string> {
   if (Platform.OS !== "ios" && Platform.OS !== "android") {
@@ -39,22 +56,62 @@ export async function savePushTokenForUser(
   }
 }
 
-export async function notifyNewActivitySubscribers(activityId: number): Promise<number> {
+export async function registerAndSavePushTokenForUser(
+  userId: string,
+): Promise<boolean> {
+  const token = await registerForPushNotificationsAsync();
+  if (!token) return false;
+
+  await savePushTokenForUser(userId, token);
+  return true;
+}
+
+async function runActivityWorkflow(
+  activityId: number,
+  action: ActivityWorkflowAction,
+): Promise<ActivityWorkflowResult> {
   const { data, error } = await getSupabaseClient().functions.invoke<unknown>(
     "notify-new-activity",
-    { body: { activityId } },
+    { body: { activityId, action } },
   );
   if (error) {
-    throw new Error(`Push aktivitas tidak terkirim: ${error.message}`);
+    throw new Error(`Gagal memproses aktivitas: ${error.message}`);
   }
   if (
     typeof data !== "object" ||
     data === null ||
     !("sent" in data) ||
     typeof data.sent !== "number" ||
-    !Number.isSafeInteger(data.sent)
+    !Number.isSafeInteger(data.sent) ||
+    !("failed" in data) ||
+    typeof data.failed !== "number" ||
+    !Number.isSafeInteger(data.failed)
   ) {
-    throw new Error("Respons layanan push tidak sesuai format.");
+    throw new Error("Respons workflow aktivitas tidak sesuai format.");
   }
-  return data.sent;
+  let errors: string[] | undefined;
+  if ("errors" in data) {
+    if (!isStringArray(data.errors)) {
+      throw new Error("Daftar kesalahan workflow aktivitas tidak sesuai format.");
+    }
+    errors = data.errors;
+  }
+  return {
+    sent: data.sent,
+    failed: data.failed,
+    errors,
+  };
+}
+
+export function notifyAdminsAboutActivity(
+  activityId: number,
+): Promise<ActivityWorkflowResult> {
+  return runActivityWorkflow(activityId, "submitted");
+}
+
+export function moderateActivity(
+  activityId: number,
+  action: Exclude<ActivityWorkflowAction, "submitted">,
+): Promise<ActivityWorkflowResult> {
+  return runActivityWorkflow(activityId, action);
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -10,15 +11,28 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
-import { signInWithEmail, signOut, signUpWithEmail } from "../lib/auth";
+import {
+  getAccountRole,
+  signInWithEmail,
+  signOut,
+  signUpWithEmail,
+  type AccountRole,
+} from "../lib/auth";
 import { useAuth } from "../contexts/AuthContext";
 import { isSupabaseConfigured } from "../lib/supabase";
+import { registerAndSavePushTokenForUser } from "../lib/activityPush";
 
 type AuthMode = "signIn" | "signUp";
 
 export default function AuthScreen() {
-  const { user, isLoading: isCheckingSession, error: sessionError } = useAuth();
+  const {
+    user,
+    role,
+    isLoading: isCheckingSession,
+    error: sessionError,
+  } = useAuth();
   const [mode, setMode] = useState<AuthMode>("signIn");
+  const [loginRole, setLoginRole] = useState<AccountRole>("user");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,7 +70,39 @@ export default function AuthScreen() {
         setMode("signIn");
         setPassword("");
       } else {
-        await signInWithEmail(email, password);
+        const { user: signedInUser } = await signInWithEmail(email, password);
+        if (!signedInUser) {
+          throw new Error("Sesi login tidak berhasil dibuat.");
+        }
+
+        let accountRole: AccountRole;
+        try {
+          accountRole = await getAccountRole(signedInUser.id);
+        } catch (roleError) {
+          await signOut();
+          throw roleError;
+        }
+
+        if (accountRole !== loginRole) {
+          await signOut();
+          setErrorMessage(
+            loginRole === "admin"
+              ? "Akun ini belum ditetapkan sebagai admin."
+              : "Akun ini terdaftar sebagai admin. Pilih login Admin.",
+          );
+          return;
+        }
+
+        try {
+          await registerAndSavePushTokenForUser(signedInUser.id);
+        } catch (pushError) {
+          Alert.alert(
+            "Token notifikasi belum tersimpan",
+            pushError instanceof Error
+              ? pushError.message
+              : "Login berhasil, tetapi perangkat gagal didaftarkan untuk notifikasi.",
+          );
+        }
         shouldNavigateToActivities = true;
       }
     } catch (error) {
@@ -130,9 +176,11 @@ export default function AuthScreen() {
           </Text>
           <Text style={{ marginTop: 6, color: "#6b7280", lineHeight: 20 }}>
             {user
-              ? Platform.OS === "web"
-                ? "Sesi tersimpan di browser."
-                : "Sesi tersimpan dengan aman di perangkat."
+              ? `Akun ${role === "admin" ? "Admin" : role === "user" ? "User" : "belum terverifikasi"} • ${
+                  Platform.OS === "web"
+                    ? "Sesi tersimpan di browser."
+                    : "Sesi tersimpan dengan aman di perangkat."
+                }`
               : "Masuk atau daftar untuk menggunakan akun Activin."}
           </Text>
 
@@ -171,6 +219,24 @@ export default function AuthScreen() {
               >
                 {user.email}
               </Text>
+              {role === "admin" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push("/admin")}
+                  style={{
+                    marginTop: 16,
+                    minHeight: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 10,
+                    backgroundColor: "#142443",
+                  }}
+                >
+                  <Text style={{ color: "white", fontWeight: "700" }}>
+                    Buka Panel Admin
+                  </Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 disabled={isSubmitting}
@@ -232,6 +298,56 @@ export default function AuthScreen() {
                   color: "#111827",
                 }}
               />
+              {mode === "signIn" ? (
+                <>
+                  <Text
+                    style={{
+                      marginTop: 16,
+                      color: "#374151",
+                      fontWeight: "600",
+                    }}
+                  >
+                    Masuk sebagai
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+                    {(["user", "admin"] as const).map((option) => {
+                      const selected = loginRole === option;
+                      return (
+                        <Pressable
+                          key={option}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          onPress={() => setLoginRole(option)}
+                          style={{
+                            flex: 1,
+                            minHeight: 44,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderWidth: 1,
+                            borderColor: selected ? "#2f80ed" : "#d1d5db",
+                            borderRadius: 9,
+                            backgroundColor: selected ? "#eff6ff" : "white",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: selected ? "#1d4ed8" : "#4b5563",
+                              fontWeight: "700",
+                            }}
+                          >
+                            {option === "admin" ? "Admin" : "User"}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <Text style={{ marginTop: 12, color: "#6b7280", lineHeight: 20 }}>
+                  Akun baru dibuat sebagai User. Peran Admin ditetapkan oleh
+                  pengelola melalui Supabase.
+                </Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 disabled={isSubmitting}
@@ -258,6 +374,7 @@ export default function AuthScreen() {
                 disabled={isSubmitting}
                 onPress={() => {
                   setMode(mode === "signIn" ? "signUp" : "signIn");
+                  setLoginRole("user");
                   setErrorMessage(null);
                   setNotice(null);
                 }}

@@ -90,19 +90,37 @@ export async function addActivityToCalendar(activity: {
   date: string;
   time: string;
   location: string;
-}): Promise<Calendar.DialogEventResult["action"]> {
+}): Promise<string> {
   const startDate = parseActivityDateTime(activity.date, activity.time);
   if (!startDate) {
     throw new Error("Tanggal atau waktu aktivitas belum memakai format yang bisa disimpan.");
   }
 
-  const result = await Calendar.createEventInCalendarAsync({
+  const permission = await Calendar.requestCalendarPermissionsAsync();
+  if (!permission.granted) {
+    throw new Error(
+      permission.canAskAgain
+        ? "Izin kalender belum diberikan. Izinkan Activin mengakses kalender, lalu coba lagi."
+        : "Izin kalender ditolak. Aktifkan akses kalender Activin melalui pengaturan perangkat.",
+    );
+  }
+
+  const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+  const writableCalendars = calendars.filter((calendar) => calendar.allowsModifications);
+  const calendar =
+    writableCalendars.find((candidate) => candidate.isPrimary) ?? writableCalendars[0];
+  if (!calendar) {
+    throw new Error(
+      "Tidak ditemukan kalender yang dapat ditulis. Tambahkan kalender di perangkat, lalu coba lagi.",
+    );
+  }
+
+  return Calendar.createEventAsync(calendar.id, {
     title: activity.title,
     startDate,
     endDate: new Date(startDate.getTime() + 60 * 60 * 1000),
     location: activity.location,
   });
-  return result.action;
 }
 
 export async function getCurrentCoordinates(): Promise<Coordinates> {
@@ -247,6 +265,23 @@ export async function scheduleActivityReminder(activity: {
       ...(useDedicatedChannel ? { channelId: "activity-reminders" } : {}),
     },
   });
+}
+
+export async function hasActivityReminderScheduled(activityId: number): Promise<boolean> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  return scheduled.some((notification) => notification.content.data?.activityId === activityId);
+}
+
+export async function cancelActivityReminder(activityId: number): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const reminders = scheduled.filter(
+    (notification) => notification.content.data?.activityId === activityId,
+  );
+  await Promise.all(
+    reminders.map((notification) =>
+      Notifications.cancelScheduledNotificationAsync(notification.identifier),
+    ),
+  );
 }
 
 export async function shareActivity(activity: {

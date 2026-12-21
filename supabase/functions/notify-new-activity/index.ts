@@ -14,6 +14,17 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+type ActivityAction = "submitted" | "approve" | "reject" | "delete";
+
+function isActivityAction(value: unknown): value is ActivityAction {
+  return (
+    value === "submitted" ||
+    value === "approve" ||
+    value === "reject" ||
+    value === "delete"
+  );
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -61,25 +72,117 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "A valid activityId is required." }, 400);
   }
 
+  const action = "action" in requestBody ? requestBody.action : "submitted";
+  if (!isActivityAction(action)) {
+    return jsonResponse({ error: "A valid activity action is required." }, 400);
+  }
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  if (action !== "submitted") {
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      return jsonResponse({ error: `Could not verify admin role: ${profileError.message}` }, 500);
+    }
+    if (profile?.role !== "admin") {
+      return jsonResponse({ error: "Administrator access is required." }, 403);
+    }
+  }
+
   const { data: activity, error: activityError } = await adminClient
     .from("activities")
-    .select("id,title,location,created_by")
+    .select("id,title,location,created_by,status,submitted_at")
     .eq("id", requestBody.activityId)
     .maybeSingle();
 
   if (activityError) {
     return jsonResponse({ error: `Could not load activity: ${activityError.message}` }, 500);
   }
-  if (!activity || activity.created_by !== user.id) {
-    return jsonResponse({ error: "Activity not found or not owned by this user." }, 404);
+  if (!activity) {
+    return jsonResponse({ error: "Activity not found." }, 404);
+  }
+
+  const notificationAction = action;
+  if (action === "submitted") {
+    if (activity.created_by !== user.id) {
+      return jsonResponse({ error: "Activity not found or not owned by this user." }, 404);
+    }
+    if (activity.status !== "pending") {
+      return jsonResponse({ error: "Only pending activities can be submitted." }, 409);
+    }
+    if (activity.submitted_at) {
+      return jsonResponse({ error: "This activity has already been submitted." }, 409);
+    }
+
+    const { data: submittedActivity, error: submissionError } = await adminClient
+      .from("activities")
+      .update({ submitted_at: new Date().toISOString() })
+      .eq("id", activity.id)
+      .eq("created_by", user.id)
+      .eq("status", "pending")
+      .is("submitted_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (submissionError) {
+      return jsonResponse({ error: `Could not mark activity as submitted: ${submissionError.message}` }, 500);
+    }
+    if (!submittedActivity) {
+      return jsonResponse({ error: "This activity has already been submitted." }, 409);
+    }
+  } else {
+    const nextStatus =
+      action === "approve" ? "approved" : action === "reject" ? "rejected" : "deleted";
+    let updateQuery = adminClient
+      .from("activities")
+      .update({ status: nextStatus, reviewed_by: user.id, reviewed_at: new Date().toISOString() })
+      .eq("id", activity.id);
+
+    updateQuery = action === "delete"
+      ? updateQuery.neq("status", "deleted")
+      : updateQuery.eq("status", "pending");
+
+    const { data: updatedActivity, error: updateError } = await updateQuery
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) {
+      return jsonResponse({ error: `Could not update activity: ${updateError.message}` }, 500);
+    }
+    if (!updatedActivity) {
+      return jsonResponse({ error: "The activity has already been processed." }, 409);
+    }
+  }
+
+  let targetUserIds: string[] = [];
+  if (notificationAction === "submitted" || notificationAction === "approved") {
+    const role = notificationAction === "submitted" ? "admin" : "user";
+    const { data: profiles, error: profilesError } = await adminClient
+      .from("profiles")
+      .select("id")
+      .eq("role", role);
+    if (profilesError) {
+      return jsonResponse({ error: `Could not load notification recipients: ${profilesError.message}` }, 500);
+    }
+    targetUserIds = (profiles ?? []).map((profile) => profile.id);
+  } else if (activity.created_by) {
+    targetUserIds = [activity.created_by];
+  }
+
+  if (targetUserIds.length === 0) {
+    return jsonResponse({ status: notificationAction, sent: 0, failed: 0 });
   }
 
   const { data: registeredDevices, error: tokensError } = await adminClient
     .from("push_tokens")
     .select("expo_push_token")
+    .in("user_id", targetUserIds)
     .order("created_at", { ascending: true })
     .limit(5000);
   if (tokensError) {
@@ -88,8 +191,31 @@ Deno.serve(async (request) => {
 
   const tokens = [...new Set((registeredDevices ?? []).map((device) => device.expo_push_token))];
   if (tokens.length === 0) {
-    return jsonResponse({ sent: 0, failed: 0 });
+    return jsonResponse({ status: notificationAction, sent: 0, failed: 0 });
   }
+
+  const notification = {
+    submitted: {
+      title: "Pengajuan aktivitas baru",
+      body: `${activity.title} — ${activity.location}`,
+      screen: "/admin",
+    },
+    approved: {
+      title: "Aktivitas baru disetujui",
+      body: `${activity.title} — ${activity.location}`,
+      screen: `/activity/${activity.id}`,
+    },
+    reject: {
+      title: "Pengajuan aktivitas ditolak",
+      body: activity.title,
+      screen: "/",
+    },
+    delete: {
+      title: "Aktivitas dihapus",
+      body: activity.title,
+      screen: "/",
+    },
+  }[notificationAction];
 
   let sent = 0;
   let failed = 0;
@@ -99,11 +225,11 @@ Deno.serve(async (request) => {
     const messages = tokens.slice(index, index + 100).map((token) => ({
       to: token,
       sound: "default",
-      title: "Aktivitas baru di Activin",
-      body: `${activity.title} — ${activity.location}`,
+      title: notification.title,
+      body: notification.body,
       data: {
         activityId: activity.id,
-        screen: `/activity/${activity.id}`,
+        screen: notification.screen,
       },
     }));
 
@@ -168,7 +294,9 @@ Deno.serve(async (request) => {
   }
 
   if (failed > 0) {
-    return jsonResponse({ sent, failed, errors: errors.slice(0, 5) }, 502);
+    return jsonResponse(
+      { status: notificationAction, sent, failed, errors: errors.slice(0, 5) },
+    );
   }
-  return jsonResponse({ sent, failed });
+  return jsonResponse({ status: notificationAction, sent, failed });
 });

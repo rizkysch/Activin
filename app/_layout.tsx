@@ -14,6 +14,7 @@ const staticNotificationRoutes = new Set([
   "/device-lab",
   "/camera-lab",
   "/push",
+  "/admin",
 ]);
 
 function isNotificationData(value: unknown): value is Record<string, unknown> {
@@ -69,6 +70,7 @@ function RootStack() {
     >
       <Stack.Screen name="index" options={{ title: "Aktivitas" }} />
       <Stack.Screen name="auth" options={{ title: "Akun" }} />
+      <Stack.Screen name="admin" options={{ title: "Moderasi Aktivitas" }} />
       <Stack.Screen name="notes" options={{ title: "Catatan" }} />
       <Stack.Screen name="haptics" options={{ title: "Uji Getaran" }} />
       <Stack.Screen name="battery" options={{ title: "Status Baterai" }} />
