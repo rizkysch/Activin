@@ -24,8 +24,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ActivityCard from "../components/ActivityCard";
 import { createActivityOnApi, fetchActivities, NewActivityInput } from "../data/activity";
+import { isSupabaseConfigured } from "../lib/supabase";
+import { notifyNewActivitySubscribers } from "../lib/activityPush";
 import { fetchMalangWeather } from "../data/weather";
 import { Coordinates, getCurrentCoordinates, parseActivityDateTime } from "../lib/deviceAccess";
+import { performHapticFeedback } from "../lib/hapticsFeedback";
 import { Activity } from "../types/activity";
 import { Weather } from "../types/weather";
 
@@ -284,7 +287,8 @@ export default function Index() {
     const venueLabel = newActivity.location.trim() || (venueCoordinates ? coordinateLocationLabel(venueCoordinates) : "");
     void Promise.resolve(validateNewActivity({ ...newActivity, location: venueLabel, coverImage: coverImage ?? undefined, latitude: venueCoordinates?.latitude, longitude: venueCoordinates?.longitude }))
       .then((validInput) => createActivityOnApi(validInput))
-      .then((createdActivity) => {
+      .then(async (createdActivity) => {
+        performHapticFeedback("success");
         setActivities((current) => [createdActivity, ...current]);
         setVenueCoordinates(null);
         setVenueLatitudeInput("");
@@ -295,11 +299,22 @@ export default function Index() {
         setActivityReloadError(null);
         setSelectedCategory("All");
         setSearch("");
-        setCreateActivityResult(
-          `Aktivitas "${createdActivity.title}" berhasil dibuat dan ditampilkan.`,
-        );
+        let result = `Aktivitas "${createdActivity.title}" berhasil dibuat dan ditampilkan.`;
+        if (isSupabaseConfigured) {
+          try {
+            const sent = await notifyNewActivitySubscribers(createdActivity.id);
+            result += sent > 0
+              ? ` Pemberitahuan diterima layanan push untuk ${sent} perangkat.`
+              : " Belum ada perangkat yang mendaftar untuk pemberitahuan aktivitas baru.";
+          } catch (error: unknown) {
+            const reason = error instanceof Error ? error.message : "Kesalahan tidak diketahui.";
+            result += ` Aktivitas tersimpan, tetapi push gagal: ${reason}`;
+          }
+        }
+        setCreateActivityResult(result);
       })
       .catch((error: unknown) => {
+        performHapticFeedback("error");
         setCreateActivityError(
           error instanceof Error ? error.message : "Gagal membuat aktivitas.",
         );
@@ -1263,7 +1278,12 @@ export default function Index() {
               {categories.map((category) => (
                 <Pressable
                   key={category}
-                  onPress={() => setSelectedCategory(category)}
+                  onPress={() => {
+                    if (selectedCategory !== category) {
+                      performHapticFeedback("selection");
+                    }
+                    setSelectedCategory(category);
+                  }}
                   style={{
                     paddingVertical: 8,
                     paddingHorizontal: 14,
@@ -1424,6 +1444,7 @@ export default function Index() {
         accessibilityLabel={isCreateFormVisible ? "Tutup form aktivitas" : "Buat aktivitas baru"}
         onPress={() => {
           listRef.current?.scrollToOffset({ offset: 0, animated: true });
+          performHapticFeedback("impact");
           setIsCreateFormVisible((visible) => !visible);
         }}
         style={({ pressed }) => ({ position: "absolute", right: 22, bottom: Math.max(insets.bottom, 10) + 91, width: 58, height: 58, alignItems: "center", justifyContent: "center", borderRadius: 19, backgroundColor: "#2f80ed", shadowColor: "#142443", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.22, shadowRadius: 10, elevation: 8, transform: [{ scale: pressed ? 0.94 : 1 }] })}

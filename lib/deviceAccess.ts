@@ -3,6 +3,7 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import { AndroidImportance } from "expo-notifications";
 import * as Calendar from "expo-calendar/legacy";
 import * as Location from "expo-location";
+import { AndroidImportance } from "expo-notifications";
 import * as Notifications from "expo-notifications";
 
 export type Coordinates = {
@@ -27,19 +28,61 @@ const monthNumbers: Record<string, number> = {
 };
 
 export function parseActivityDateTime(dateText: string, timeText: string): Date | null {
-  const dateMatch = dateText.trim().match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/);
-  const timeMatch = timeText.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!dateMatch || !timeMatch) return null;
+  const normalizedDate = dateText.trim();
+  const isoDateMatch = normalizedDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const localizedDateMatch = normalizedDate.match(
+    /^(\d{1,2})\s+([\p{L}]+)\s*,?\s+(\d{4})$/u,
+  );
+  const numericDateMatch = normalizedDate.match(
+    /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/,
+  );
+  const timeMatch = timeText.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+  if ((!isoDateMatch && !localizedDateMatch && !numericDateMatch) || !timeMatch) {
+    return null;
+  }
 
-  const month = monthNumbers[dateMatch[2].toLowerCase()];
-  const day = Number(dateMatch[1]);
-  const year = Number(dateMatch[3]);
+  let year: number;
+  let month: number;
+  let day: number;
+  if (isoDateMatch) {
+    year = Number(isoDateMatch[1]);
+    month = Number(isoDateMatch[2]) - 1;
+    day = Number(isoDateMatch[3]);
+  } else if (localizedDateMatch) {
+    day = Number(localizedDateMatch[1]);
+    month = monthNumbers[localizedDateMatch[2].toLowerCase()];
+    year = Number(localizedDateMatch[3]);
+  } else if (numericDateMatch) {
+    day = Number(numericDateMatch[1]);
+    month = Number(numericDateMatch[2]) - 1;
+    year = Number(numericDateMatch[3]);
+  } else {
+    return null;
+  }
+
   const hour = Number(timeMatch[1]);
   const minute = Number(timeMatch[2]);
-  if (month === undefined || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const second = Number(timeMatch[3] ?? 0);
+  if (
+    month < 0 ||
+    month > 11 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return null;
+  }
 
-  const result = new Date(year, month, day, hour, minute, 0, 0);
-  if (result.getMonth() !== month || result.getDate() !== day) return null;
+  const result = new Date(year, month, day, hour, minute, second, 0);
+  if (
+    result.getFullYear() !== year ||
+    result.getMonth() !== month ||
+    result.getDate() !== day
+  ) {
+    return null;
+  }
   return result;
 }
 
@@ -175,7 +218,9 @@ export async function scheduleActivityReminder(activity: {
 }): Promise<void> {
   const startDate = parseActivityDateTime(activity.date, activity.time);
   if (!startDate) {
-    throw new Error("Tanggal atau waktu aktivitas belum memakai format yang bisa dijadwalkan.");
+    throw new Error(
+      "Format tanggal/waktu aktivitas tidak dikenali. Gunakan tanggal DD Month YYYY, YYYY-MM-DD, atau DD/MM/YYYY dan waktu HH:mm atau HH:mm:ss.",
+    );
   }
 
   const triggerDate = new Date(startDate.getTime() - 60 * 60 * 1000);

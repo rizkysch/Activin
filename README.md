@@ -47,6 +47,33 @@ To test authentication, open **Akun Activin**, create an account, confirm the
 email if required, sign in, close and reopen the app, then open the account page
 to verify the session is restored. Use **Keluar** to sign out.
 
+## Push notifications for new activities
+
+Push registration is tied to the signed-in Supabase user. When an activity is
+created, the `notify-new-activity` Edge Function sends a notification to devices
+that have registered an Expo Push Token.
+
+Deploy the database migration and Edge Function to the same Supabase project
+configured in `.env`:
+
+```bash
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push
+npx supabase functions deploy notify-new-activity
+```
+
+In the app, sign in, open **Lab Perangkat → Daftarkan perangkat**, and allow
+notifications. Create an activity while connected to Supabase to test the
+notification. The activity remains saved if push delivery fails; the result
+screen reports the delivery error separately.
+
+Use a physical device. Expo Go does not support remote push notifications on
+Android; use an Android development build there. iOS push delivery also depends
+on valid push credentials being configured for the app's Expo project. The
+number reported by the app means Expo accepted the push tickets, not that every
+device has displayed the notification.
+
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ## Get a fresh project

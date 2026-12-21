@@ -36,6 +36,7 @@ function RootStack() {
       <Stack.Screen name="haptics" options={{ title: "Uji Getaran" }} />
       <Stack.Screen name="battery" options={{ title: "Status Baterai" }} />
       <Stack.Screen name="device-lab" options={{ title: "Lab Perangkat" }} />
+       <Stack.Screen name="camera-lab" options={{ title: "Lab camera" }} />
       <Stack.Screen
         name="activity/[id]"
         options={{ title: "Detail Aktivitas" }}

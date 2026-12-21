@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState,} from "react";
 import {
   FlatList,
   Pressable,
@@ -108,3 +108,4 @@ export default function ActivityDemoScreen() {
     </View>
   );
 }
+

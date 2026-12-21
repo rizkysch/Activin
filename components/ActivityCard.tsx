@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Activity } from "../types/activity";
+import { performHapticFeedback } from "../lib/hapticsFeedback";
 
 interface ActivityCardProps {
   activity: Activity;
@@ -14,6 +15,7 @@ export default function ActivityCard({
   const router = useRouter();
 
   const handlePress = () => {
+    performHapticFeedback("selection");
     router.push({
       pathname: "/activity/[id]",
       params: { id: String(activity.id) },
