@@ -8,4 +8,6 @@ export interface Activity {
     participants : number;
     maxParticipants : number;
     imageUrl : string;
+    latitude?: number | null;
+    longitude?: number | null;
 }
