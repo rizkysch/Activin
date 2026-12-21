@@ -37,7 +37,7 @@ export default function ActivityCard({
         </View>
       </View>
       <View style={styles.details}>
-        <Text numberOfLines={1} style={styles.title}>
+        <Text numberOfLines={2} style={styles.title}>
           {activity.title}
         </Text>
         <View style={styles.metaRow}>
@@ -45,9 +45,12 @@ export default function ActivityCard({
           <Text numberOfLines={1} style={styles.location}>
             {activity.location}
           </Text>
-          <Text style={styles.participants}>
-            {activity.participants}/{activity.maxParticipants}
-          </Text>
+          <View style={styles.participantCount}>
+            <Ionicons name="people-outline" size={12} color="#2f80ed" />
+            <Text style={styles.participants}>
+              {activity.participants}/{activity.maxParticipants}
+            </Text>
+          </View>
         </View>
       </View>
     </Pressable>
@@ -57,18 +60,18 @@ export default function ActivityCard({
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    aspectRatio: 1,
+    aspectRatio: 0.94,
     marginBottom: 12,
-    borderRadius: 14,
+    borderRadius: 18,
     overflow: "hidden",
     backgroundColor: "white",
     borderWidth: 1,
     borderColor: "#e8edf5",
     shadowColor: "#142443",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    elevation: 3,
   },
   cardPressed: {
     opacity: 0.82,
@@ -85,47 +88,56 @@ const styles = StyleSheet.create({
   },
   categoryPill: {
     position: "absolute",
-    left: 8,
-    top: 8,
+    left: 10,
+    top: 10,
     maxWidth: "85%",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 7,
-    backgroundColor: "rgba(255,255,255,0.94)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: "rgba(20,36,67,0.88)",
   },
   category: {
-    color: "#2f80ed",
+    color: "white",
     fontSize: 10,
     fontWeight: "800",
   },
   details: {
-    height: 74,
+    height: 82,
     minWidth: 0,
     justifyContent: "center",
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   title: {
     color: "#142443",
-    fontSize: 13,
-    fontWeight: "700",
-    lineHeight: 17,
+    fontSize: 14,
+    fontWeight: "800",
+    lineHeight: 18,
   },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginTop: 5,
+    gap: 5,
+    marginTop: 6,
   },
   location: {
     flex: 1,
     flexShrink: 1,
     color: "#7b8799",
-    fontSize: 10,
+    fontSize: 11,
+  },
+  participantCount: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "#eff6ff",
   },
   participants: {
-    color: "#52647c",
-    fontSize: 9,
+    color: "#2f80ed",
+    fontSize: 10,
     fontWeight: "700",
   },
 });
