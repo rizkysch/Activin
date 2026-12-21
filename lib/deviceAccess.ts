@@ -1,5 +1,7 @@
 import { Platform, Share } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { AndroidImportance } from "expo-notifications";
+import * as Calendar from "expo-calendar/legacy";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 
@@ -39,6 +41,26 @@ export function parseActivityDateTime(dateText: string, timeText: string): Date 
   const result = new Date(year, month, day, hour, minute, 0, 0);
   if (result.getMonth() !== month || result.getDate() !== day) return null;
   return result;
+}
+
+export async function addActivityToCalendar(activity: {
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+}): Promise<Calendar.DialogEventResult["action"]> {
+  const startDate = parseActivityDateTime(activity.date, activity.time);
+  if (!startDate) {
+    throw new Error("Tanggal atau waktu aktivitas belum memakai format yang bisa disimpan.");
+  }
+
+  const result = await Calendar.createEventInCalendarAsync({
+    title: activity.title,
+    startDate,
+    endDate: new Date(startDate.getTime() + 60 * 60 * 1000),
+    location: activity.location,
+  });
+  return result.action;
 }
 
 export async function getCurrentCoordinates(): Promise<Coordinates> {
@@ -109,8 +131,8 @@ async function requestNotificationPermission(channelId?: string): Promise<boolea
     await Notifications.setNotificationChannelAsync(channelId, {
       name: isTestChannel ? "Notifikasi uji Activin" : "Pengingat aktivitas",
       importance: isTestChannel
-        ? Notifications.AndroidImportance.HIGH
-        : Notifications.AndroidImportance.DEFAULT,
+        ? AndroidImportance.HIGH
+        : AndroidImportance.DEFAULT,
       sound: "default",
       vibrationPattern: [0, 250, 200, 250],
       lightColor: "#2f80ed",

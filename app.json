@@ -70,6 +70,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "571de5d2-74c0-4238-a157-b0cef5fc9fb3"
+      }
+    },
+    "owner": "ardhanpratamas-team"
   }
 }
