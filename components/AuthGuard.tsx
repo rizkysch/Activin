@@ -1,5 +1,7 @@
 import type { PropsWithChildren } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { AppText } from "./ui";
+import { colors, space } from "./ui/theme";
 import { Redirect } from "expo-router";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -13,13 +15,14 @@ export default function AuthGuard({ children }: PropsWithChildren) {
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#f4f7fb",
+          backgroundColor: colors.background,
+          gap: space.md,
         }}
       >
-        <ActivityIndicator color="#2f80ed" />
-        <Text style={{ marginTop: 10, color: "#4b5563" }}>
+        <ActivityIndicator color={colors.primary} />
+        <AppText variant="detail" tone="muted">
           Memeriksa sesi...
-        </Text>
+        </AppText>
       </View>
     );
   }

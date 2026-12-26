@@ -85,6 +85,11 @@ export default function DeviceLabScreen() {
 
       {feedback ? <View accessibilityLiveRegion="polite" style={{ padding: 13, borderRadius: 12, marginBottom: 14, backgroundColor: feedback.tone === "error" ? "#fef2f2" : feedback.tone === "success" ? "#ecfdf5" : "#eff6ff", borderWidth: 1, borderColor: feedback.tone === "error" ? "#fecaca" : feedback.tone === "success" ? "#bbf7d0" : "#bfdbfe" }}><Text style={{ color: feedback.tone === "error" ? "#b91c1c" : feedback.tone === "success" ? "#047857" : "#1d4ed8", lineHeight: 20 }}>{feedback.message}</Text></View> : null}
 
+      <Text style={sectionTitle}>Praktikum</Text>
+      {button("notes", "Catatan", "Kelola catatan praktikum", "create-outline", () => router.push("/notes"))}
+      {button("haptics", "Getaran", "Uji respons sentuhan", "phone-portrait-outline", () => router.push("/haptics"))}
+      {button("battery", "Baterai", "Lihat status daya perangkat", "battery-half-outline", () => router.push("/battery"))}
+      {button("demo", "Demo Modul 5", "Kontak, berbagi dan notifikasi", "flask-outline", () => router.push("/demo"))}
       <Text style={sectionTitle}>Lokasi & aktivitas</Text>
       {button("location", "Baca lokasi saat ini", "Izin lokasi foreground · akurasi perangkat", "navigate-outline", () => void useLocation())}
       {locationText ? <Text style={{ marginTop: 8, color: palette.ink, fontSize: 12 }}>📍 {locationText}</Text> : null}
@@ -92,6 +97,7 @@ export default function DeviceLabScreen() {
       {button("local-notifications", "Demo Modul 6: notifikasi lokal", "Kirim, jadwalkan, dan batalkan satu notifikasi demo", "notifications-circle-outline", () => router.push("/local-notifications" as Href))}
       {button("push-registration", "Demo Modul 6: registrasi push", "Minta izin, dapatkan token, dan kirim remote push test", "cloud-upload-outline", () => router.push("/push-registration" as Href))}
       {button("notification-routing", "Demo Modul 6: receiver & routing", "Lihat payload dan uji navigasi dari notifikasi", "git-branch-outline", () => router.push("/notification-routing" as Href))}
+      {button("module-6", "Pusat notifikasi aktivitas", "Satu halaman demo bertema Activin", "notifications-outline", () => router.push("/module-6" as Href))}
       {notificationReceivedAt ? <Text accessibilityLiveRegion="polite" style={{ marginTop: 8, color: "#047857", fontSize: 12 }}>Notifikasi diterima aplikasi pada {notificationReceivedAt.toLocaleTimeString()}.</Text> : null}
 
       <Text style={sectionTitle}>Undang teman</Text>

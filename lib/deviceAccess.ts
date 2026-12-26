@@ -1,5 +1,7 @@
 import { Platform, Share } from "react-native";
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { requireOptionalNativeModule } from "expo";
+import type { DialogEventResult } from "expo-calendar/legacy";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 
@@ -39,6 +41,33 @@ export function parseActivityDateTime(dateText: string, timeText: string): Date 
   const result = new Date(year, month, day, hour, minute, 0, 0);
   if (result.getMonth() !== month || result.getDate() !== day) return null;
   return result;
+}
+
+export async function addActivityToCalendar(activity: {
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+}): Promise<DialogEventResult["action"]> {
+  const startDate = parseActivityDateTime(activity.date, activity.time);
+  if (!startDate) {
+    throw new Error("Tanggal atau waktu aktivitas belum memakai format yang bisa disimpan.");
+  }
+
+  if (!requireOptionalNativeModule("ExpoCalendar")) {
+    throw new Error(
+      "Kalender belum tersedia di versi Activin ini. Pasang development build terbaru yang menyertakan expo-calendar. Fitur lain tetap bisa digunakan.",
+    );
+  }
+
+  const Calendar = await import("expo-calendar/legacy");
+  const result = await Calendar.createEventInCalendarAsync({
+    title: activity.title,
+    startDate,
+    endDate: new Date(startDate.getTime() + 60 * 60 * 1000),
+    location: activity.location,
+  });
+  return result.action;
 }
 
 export async function getCurrentCoordinates(): Promise<Coordinates> {
@@ -125,7 +154,7 @@ async function requestNotificationPermission(channelId?: string): Promise<boolea
   if (!result.granted) {
     throw new Error(
       result.canAskAgain
-        ? "Izin notifikasi belum diberikan. Izinkan Activin mengirim notifikasi, lalu tekan tombol uji lagi."
+        ? "Izin notifikasi belum diberikan. Izinkan Activin mengirim notifikasi, lalu coba lagi."
         : "Izin notifikasi ditolak. Buka Pengaturan perangkat > Aplikasi > Activin > Notifikasi, lalu aktifkan notifikasi.",
     );
   }
@@ -188,40 +217,70 @@ export async function cancelLocalDemoNotification(notificationId: string): Promi
   await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
+function reminderId(activityId: number) {
+  return `activin-reminder-${activityId}`;
+}
+
+async function pendingReminders(activityId: number) {
+  const requests = await Notifications.getAllScheduledNotificationsAsync();
+  return requests.filter(({ identifier, content }) => {
+    if (identifier === reminderId(activityId)) return true;
+    // Older builds scheduled a random ID with only activityId in the payload.
+    const data = content.data;
+    return data?.activityId === activityId && Object.keys(data).length === 1 &&
+      content.title?.startsWith("Pengingat aktivitas: ");
+  });
+}
+
+export async function getActivityReminder(activityId: number) {
+  const [request] = await pendingReminders(activityId);
+  if (!request) return null;
+  const at = request.content.data?.remindAt;
+  return { at: typeof at === "number" ? at : null, test: request.content.data?.test === true };
+}
+
+export async function cancelActivityReminder(activityId: number) {
+  const pending = await pendingReminders(activityId);
+  await Promise.all(pending.map(request => Notifications.cancelScheduledNotificationAsync(request.identifier)));
+  return pending.length > 0;
+}
+
+export type ReminderTime = 60 | 30 | 15 | 5 | "test";
+
 export async function scheduleActivityReminder(activity: {
   id: number;
   title: string;
   date: string;
   time: string;
   location: string;
-}): Promise<void> {
+}, minutes: ReminderTime = 60): Promise<void> {
   const startDate = parseActivityDateTime(activity.date, activity.time);
-  if (!startDate) {
+  if (!startDate && minutes !== "test") {
     throw new Error("Tanggal atau waktu aktivitas belum memakai format yang bisa dijadwalkan.");
   }
 
-  const triggerDate = new Date(startDate.getTime() - 60 * 60 * 1000);
-  if (triggerDate.getTime() <= Date.now()) {
-    throw new Error("Pengingat 1 jam sebelum acara tidak dapat dijadwalkan karena waktunya sudah lewat atau terlalu dekat.");
+  const scheduledAt = minutes !== "test" && startDate ? startDate.getTime() - minutes * 60_000 : null;
+  if (scheduledAt !== null && scheduledAt <= Date.now()) {
+    throw new Error("Waktu pengingat sudah lewat. Pilih waktu yang lebih dekat dengan kegiatan.");
   }
 
+  if ((await pendingReminders(activity.id)).length) {
+    throw new Error("Pengingat sudah aktif. Batalkan dulu untuk mengganti waktunya.");
+  }
   const useDedicatedChannel = await requestNotificationPermission("activity-reminders");
-  const existing = await Notifications.getAllScheduledNotificationsAsync();
-  await Promise.all(
-    existing
-      .filter((item) => item.content.data?.activityId === activity.id)
-      .map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)),
-  );
-
+  const remindAt = scheduledAt ?? Date.now() + 10_000;
+  if (remindAt <= Date.now()) throw new Error("Waktu pengingat sudah lewat.");
   await Notifications.scheduleNotificationAsync({
+    identifier: reminderId(activity.id),
     content: {
-      title: `Pengingat aktivitas: ${activity.title}`,
-      body: `${activity.location} · ${activity.time}`,
-      data: { activityId: activity.id },
+      title: minutes === "test" ? `Uji pengingat: ${activity.title}` : `Pengingat aktivitas: ${activity.title}`,
+      body: `${activity.location} · ${activity.date} · ${activity.time}`,
+      sound: "default",
+      data: { screen: "activity", activityId: activity.id, kind: "activity_reminder", remindAt, test: minutes === "test" },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: triggerDate,
+      date: new Date(remindAt),
       ...(useDedicatedChannel ? { channelId: "activity-reminders" } : {}),
     },
   });

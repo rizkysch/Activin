@@ -100,6 +100,8 @@ interface SupabaseActivityRow {
   time: string;
   participants: number;
   max_participants: number;
+  status?: string;
+  created_by?: string | null;
   image_url: string;
   latitude?: number | null;
   longitude?: number | null;
@@ -115,6 +117,8 @@ function mapSupabaseActivity(row: SupabaseActivityRow): Activity {
     time: row.time,
     participants: row.participants,
     maxParticipants: row.max_participants,
+    status: row.status,
+    organizerId: row.created_by,
     imageUrl: row.image_url,
     latitude: row.latitude ?? null,
     longitude: row.longitude ?? null,
@@ -140,11 +144,33 @@ function isTodoApiResponse(value: unknown): value is TodoApiResponse {
   );
 }
 
+const activityFields = "id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude,status,created_by";
+
+export type Collection = "joined" | "hosted" | "public";
+export const pageSize = 24;
+
+// Apply ownership and membership filters before pagination, independently of the Home feed.
+export async function fetchCollection(kind: Collection, owner: string, page: number) {
+  const fields = kind === "joined" ? activityFields + ",activity_memberships!inner(user_id)" : activityFields;
+  let query = getSupabaseClient().from("activities").select(fields, { count: "exact" });
+  if (kind === "joined") {
+    query = query.eq("activity_memberships.user_id", owner).eq("status", "approved");
+  } else {
+    query = query.eq("created_by", owner);
+    query = kind === "public" ? query.eq("status", "approved") : query.neq("status", "deleted");
+  }
+  const start = page * pageSize;
+  const { data, error, count } = await query.order("id", { ascending: false }).range(start, start + pageSize - 1);
+  if (error) throw new Error("Daftar kegiatan gagal dimuat. Periksa koneksi dan coba lagi.");
+  return { items: (data as unknown as SupabaseActivityRow[]).map(mapSupabaseActivity), total: count ?? data.length };
+}
+
 export async function fetchActivities(): Promise<Activity[]> {
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabaseClient()
       .from("activities")
-      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
+      .select(activityFields)
+      .eq("status", "approved")
       .order("id", { ascending: false })
       .limit(1000);
 
@@ -152,10 +178,7 @@ export async function fetchActivities(): Promise<Activity[]> {
       throw new Error(`Gagal mengambil aktivitas dari Supabase: ${error.message}`);
     }
 
-    return [
-      ...sessionCreatedActivities,
-      ...(data as SupabaseActivityRow[]).map(mapSupabaseActivity),
-    ];
+    return (data as SupabaseActivityRow[]).map(mapSupabaseActivity);
   }
 
   const response = await fetch(ACTIVITIES_API_URL);
@@ -186,12 +209,25 @@ export async function fetchActivities(): Promise<Activity[]> {
   return [...sessionCreatedActivities, ...fetchedActivities];
 }
 
+export async function hideOwnActivity(activity: Activity) {
+  if (!activity.status || !Number.isSafeInteger(activity.id) || activity.id < 1) {
+    throw new Error("Data kegiatan tidak lengkap. Muat ulang detail kegiatan.");
+  }
+  const { data, error } = await getSupabaseClient().rpc("hide_own_activity", {
+    p_id: activity.id, p_status: activity.status,
+  });
+  if (error?.code === "PGRST202") throw new Error("Admin perlu menerapkan migrasi hapus kegiatan.");
+  if (error) throw new Error("Penghapusan belum terkonfirmasi. Periksa koneksi lalu muat ulang.");
+  if (data !== true) throw new Error("Status atau akses berubah. Muat ulang kegiatan ini.");
+}
+
 export async function fetchActivityById(id: number): Promise<Activity | null> {
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabaseClient()
       .from("activities")
-      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
+      .select(activityFields)
       .eq("id", id)
+      .neq("status", "deleted")
       .maybeSingle();
 
     if (error) {
@@ -207,6 +243,9 @@ export async function fetchActivityById(id: number): Promise<Activity | null> {
 
 export async function createActivityOnApi(input: NewActivityInput): Promise<Activity> {
   if (isSupabaseConfigured) {
+    const client = getSupabaseClient();
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError || !authData.user) throw new Error("Masuk ke akun sebelum membuat aktivitas.");
     let imageUrl = activityImages[input.category] ?? activityImages.Workshop;
     let uploadedImagePath: string | null = null;
 
@@ -231,12 +270,6 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
       }
       if (imageData.byteLength > 5 * 1024 * 1024) {
         throw new Error("Ukuran gambar maksimal 5 MB.");
-      }
-
-      const client = getSupabaseClient();
-      const { data: authData, error: authError } = await client.auth.getUser();
-      if (authError || !authData.user) {
-        throw new Error("Masuk ke akun sebelum mengunggah gambar cover.");
       }
 
       uploadedImagePath = `${authData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
@@ -265,13 +298,13 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
         location: input.location,
         date: input.date,
         time: input.time,
-        participants: 1,
+        created_by: authData.user.id,
         max_participants: input.maxParticipants,
         image_url: imageUrl,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
       })
-      .select("id,title,category,location,date,time,participants,max_participants,image_url,latitude,longitude")
+      .select(activityFields)
       .single();
 
     if (error) {
@@ -294,7 +327,7 @@ export async function createActivityOnApi(input: NewActivityInput): Promise<Acti
     }
 
     const createdActivity = mapSupabaseActivity(data as SupabaseActivityRow);
-    sessionCreatedActivities.unshift(createdActivity);
+    // Community notifications are queued only by the database approval trigger.
     return createdActivity;
   }
 

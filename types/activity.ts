@@ -7,6 +7,8 @@ export interface Activity {
     time : string;
     participants : number;
     maxParticipants : number;
+    status?: string;
+    organizerId?: string | null;
     imageUrl : string;
     latitude?: number | null;
     longitude?: number | null;

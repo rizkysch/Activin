@@ -5,11 +5,16 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
-  TextInput,
   View,
 } from "react-native";
+import { AppText, Button, Field, Notice } from "../components/ui";
+import { colors, layout, radius, space } from "../components/ui/theme";
 import { router } from "expo-router";
+import { useAdminAccess } from "../components/AdminGuard";
+import ProfileMenu, { DevelopmentMenu } from "../components/ProfileMenu";
+import ProfileStats from "../components/ProfileStats";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ProfileCard from "../components/ProfileCard";
 import { signInWithEmail, signOut, signUpWithEmail } from "../lib/auth";
 import { useAuth } from "../contexts/AuthContext";
 import { isSupabaseConfigured } from "../lib/supabase";
@@ -17,7 +22,9 @@ import { isSupabaseConfigured } from "../lib/supabase";
 type AuthMode = "signIn" | "signUp";
 
 export default function AuthScreen() {
+  const insets = useSafeAreaInsets();
   const { user, isLoading: isCheckingSession, error: sessionError } = useAuth();
+  const { access, retry } = useAdminAccess();
   const [mode, setMode] = useState<AuthMode>("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -89,170 +96,64 @@ export default function AuthScreen() {
   };
 
   const showMessage = (message: string, isError: boolean) => (
-    <View
-      accessibilityLiveRegion="polite"
-      style={{
-        marginTop: 16,
-        padding: 12,
-        borderRadius: 8,
-        backgroundColor: isError ? "#fef2f2" : "#f0fdf4",
-      }}
-    >
-      <Text style={{ color: isError ? "#b91c1c" : "#166534", lineHeight: 20 }}>
-        {message}
-      </Text>
-    </View>
+    <Notice message={message} error={isError} />
   );
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: user ? colors.surface : colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          justifyContent: "center",
-          padding: 20,
-          paddingBottom: 130,
+          justifyContent: user ? "flex-start" : "center",
+          padding: user ? 0 : space.lg,
+          paddingBottom: layout.tabBarHeight + insets.bottom + space.xxl,
         }}
         keyboardShouldPersistTaps="handled"
       >
         <View
           style={{
-            padding: 20,
-            borderRadius: 16,
-            backgroundColor: "white",
+            alignSelf: "center",
+            width: "100%",
+            maxWidth: user ? layout.contentWidth : layout.formWidth,
+            padding: space.xl,
+            borderRadius: radius.surface,
+            backgroundColor: colors.surface,
           }}
         >
-          <Text style={{ fontSize: 24, fontWeight: "700", color: "#111827" }}>
-            {user ? "Akun Anda" : mode === "signIn" ? "Masuk" : "Buat akun"}
-          </Text>
-          <Text style={{ marginTop: 6, color: "#6b7280", lineHeight: 20 }}>
-            {user
-              ? Platform.OS === "web"
-                ? "Sesi tersimpan di browser."
-                : "Sesi tersimpan dengan aman di perangkat."
-              : "Masuk atau daftar untuk menggunakan akun Activin."}
-          </Text>
+          {!user && <AppText variant="title" accessibilityRole="header">
+            {mode === "signIn" ? "Masuk" : "Buat akun"}
+          </AppText>}
+          {!user && <AppText variant="detail" tone="muted" style={{ marginTop: space.sm }}>
+            Masuk atau daftar untuk menggunakan akun Activin.
+          </AppText>}
 
           {!isSupabaseConfigured ? (
-            <View
-              style={{
-                marginTop: 16,
-                padding: 12,
-                borderRadius: 8,
-                backgroundColor: "#fef2f2",
-              }}
-            >
-              <Text style={{ color: "#b91c1c", lineHeight: 20 }}>
-                Konfigurasi Supabase belum diisi. Isi
-                EXPO_PUBLIC_SUPABASE_URL dan EXPO_PUBLIC_SUPABASE_ANON_KEY pada
-                file .env.
-              </Text>
-            </View>
+            <Notice error message="Konfigurasi Supabase belum diisi. Isi EXPO_PUBLIC_SUPABASE_URL dan EXPO_PUBLIC_SUPABASE_ANON_KEY pada file .env." />
           ) : isCheckingSession ? (
-            <View
-              style={{
-                alignItems: "center",
-                paddingVertical: 28,
-              }}
-            >
-              <ActivityIndicator color="#2f80ed" />
-              <Text style={{ marginTop: 10, color: "#4b5563" }}>
-                Memeriksa sesi...
-              </Text>
+            <View style={{ alignItems: "center", paddingVertical: space.xxl, gap: space.md }}>
+              <ActivityIndicator color={colors.primary} />
+              <AppText variant="detail" tone="muted">Memeriksa sesi...</AppText>
             </View>
           ) : user ? (
             <>
-              <Text
-                accessibilityLabel="Email akun"
-                style={{ marginTop: 18, color: "#374151" }}
-              >
-                {user.email}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isSubmitting}
-                onPress={() => void handleSignOut()}
-                style={{
-                  marginTop: 18,
-                  minHeight: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 10,
-                  backgroundColor: isSubmitting ? "#93c5fd" : "#2f80ed",
-                }}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <Text style={{ color: "white", fontWeight: "700" }}>
-                    Keluar
-                  </Text>
-                )}
-              </Pressable>
+              <ProfileCard key={user.id} user={user} />
+              <ProfileStats key={`stats-${user.id}`} userId={user.id} />
+              <ProfileMenu key={`menu-${user.id}`} userId={user.id} access={access} retry={retry} disabled={isSubmitting} />
+              <View style={{ marginTop: space.xxl }}>
+                <Button label="Keluar" variant="danger" loading={isSubmitting} onPress={() => void handleSignOut()} />
+              </View>
             </>
           ) : isSupabaseConfigured ? (
-            <>
-              <TextInput
-                accessibilityLabel="Email"
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                placeholder="Email"
-                placeholderTextColor="#9ca3af"
-                value={email}
-                onChangeText={setEmail}
-                style={{
-                  marginTop: 20,
-                  minHeight: 48,
-                  paddingHorizontal: 12,
-                  borderWidth: 1,
-                  borderColor: "#d1d5db",
-                  borderRadius: 8,
-                  color: "#111827",
-                }}
-              />
-              <TextInput
-                accessibilityLabel="Kata sandi"
-                autoComplete={mode === "signUp" ? "new-password" : "password"}
-                placeholder="Kata sandi (minimal 6 karakter)"
-                placeholderTextColor="#9ca3af"
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-                style={{
-                  marginTop: 10,
-                  minHeight: 48,
-                  paddingHorizontal: 12,
-                  borderWidth: 1,
-                  borderColor: "#d1d5db",
-                  borderRadius: 8,
-                  color: "#111827",
-                }}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={isSubmitting}
-                onPress={() => void handleSubmit()}
-                style={{
-                  marginTop: 14,
-                  minHeight: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 10,
-                  backgroundColor: isSubmitting ? "#93c5fd" : "#2f80ed",
-                }}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <Text style={{ color: "white", fontWeight: "700" }}>
-                    {mode === "signIn" ? "Masuk" : "Daftar"}
-                  </Text>
-                )}
-              </Pressable>
+            <View style={{ marginTop: space.xxl, gap: space.lg }}>
+              <Field label="Email" autoCapitalize="none" autoComplete="email" keyboardType="email-address"
+                placeholder="nama@contoh.com" value={email} onChangeText={setEmail} />
+              <Field label="Kata sandi" autoComplete={mode === "signUp" ? "new-password" : "password"}
+                placeholder="Minimal 6 karakter" secureTextEntry value={password} onChangeText={setPassword} />
+              <Button label={mode === "signIn" ? "Masuk" : "Daftar"} loading={isSubmitting}
+                onPress={() => void handleSubmit()} />
               <Pressable
                 accessibilityRole="button"
                 disabled={isSubmitting}
@@ -261,21 +162,22 @@ export default function AuthScreen() {
                   setErrorMessage(null);
                   setNotice(null);
                 }}
-                style={{ alignItems: "center", paddingVertical: 16 }}
+                style={{ alignItems: "center", justifyContent: "center", minHeight: layout.controlHeight }}
               >
-                <Text style={{ color: "#2f80ed", fontWeight: "600" }}>
+                <AppText variant="label" tone="primary" style={{ textAlign: "center" }}>
                   {mode === "signIn"
                     ? "Belum punya akun? Daftar"
                     : "Sudah punya akun? Masuk"}
-                </Text>
+                </AppText>
               </Pressable>
-            </>
+            </View>
           ) : null}
 
           {errorMessage || sessionError
             ? showMessage(errorMessage ?? sessionError ?? "", true)
             : null}
           {notice ? showMessage(notice, false) : null}
+          {!user && <DevelopmentMenu />}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

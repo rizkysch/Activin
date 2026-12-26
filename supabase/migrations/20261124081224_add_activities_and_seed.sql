@@ -49,7 +49,7 @@ select
     'Weekend Basketball',
     'Photography Walk',
     'Coding Workshop'
-  ])[((n - 1) % 10) + 1] || ' #' || lpad(n::text, 6, '0'),
+  ])[((n - 1) % 10) + 1],
   (array['Sport', 'Movie', 'Game', 'Workshop'])[((n - 1) % 4) + 1],
   (array['Malang', 'Malang Kota', 'Batu', 'Dinoyo'])[((n - 1) % 4) + 1],
   lpad(((n - 1) % 28 + 1)::text, 2, '0') || ' September 2026',

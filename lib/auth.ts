@@ -1,5 +1,6 @@
 import type { AuthResponse } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase";
+import { unregisterDevice } from "./pushNotifications";
 
 export async function signUpWithEmail(
   email: string,
@@ -28,6 +29,7 @@ export async function signInWithEmail(
 }
 
 export async function signOut(): Promise<void> {
+  await unregisterDevice();
   const { error } = await getSupabaseClient().auth.signOut();
 
   if (error) throw error;
